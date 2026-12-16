@@ -86,7 +86,9 @@ H.collect = (s) => {
     next();
   }
   return {
-    text: roleTxt(s.role) + (s.text || (s.hidden ? 'Search the area for clues' : 'Collect the evidence')), markers: s.hidden ? [base] : props.map(m => m.position),
+    // hidden clues are shown on the map/minimap too (setting "Show hidden clues on the map", on by default)
+    text: roleTxt(s.role) + (s.text || (s.hidden ? 'Search the area for clues' : 'Collect the evidence')) + (s.hidden && G.settings.clueMarkers !== false ? ' (marked on your map)' : ''),
+    get markers() { const left = props.filter(m => m.parent).map(m => m.position); return s.hidden && G.settings.clueMarkers === false ? [base] : left; },
     get progress() { return 1 - left.size / n; },
     update(dt) {
       for (const m of props) { m.rotation.y += dt * 2; const me = local(); if (s.hidden && me) { const d = me.pos.distanceTo(m.position); m.material.opacity = d < (me.id === 'krish' ? 6 : 3.5) ? 0.9 : 0; } }

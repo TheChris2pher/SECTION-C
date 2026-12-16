@@ -243,13 +243,14 @@ export const UI = {
     const el = this.push(this.screen(`<h2>📱 Phone</h2><div class="menu">
       <button data-sig="1" class="primary">Call ${esc(CHAR[G.localId].vehicle.name)}</button>
       ${owned.map(t => `<button data-v="${t}">Call my ${VTYPES[t].name}</button>`).join('')}
-      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button><button data-a="caseboard">Case Board</button>
+      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button><button data-a="caseboard">Case Board</button>
       <button data-a="cam">Camera: ${Cam.mode === 'third' ? 'Third-person' : 'First-person'}</button><button data-a="back">Close</button></div>`));
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
       if (b.dataset.v) { G.spawnOwnedVehicle(b.dataset.v); this.pop(); }
       if (b.dataset.sig) { G.spawnOwnedVehicle(null, G.localId, true); this.pop(); }
       const a = b.dataset.a; if (a === 'back') this.pop();
       if (a === 'regroup') { const me = local(); for (const x of Object.values(G.actors)) if (x.control === 'ai' && !x.task) { if (x.vehicle) G.vehicleExit(x); x.place(me.pos.x + 2 + Math.random() * 2, me.pos.z + 2 + Math.random() * 2); } this.toast('Team is on the way'); this.pop(); }
+      if (a === 'unstuck') { G.resetVehicle(); this.pop(); }
       if (a === 'cam') { Cam.mode = Cam.mode === 'third' ? 'first' : 'third'; G.settings.cameraMode = Cam.mode; saveSettings(); this.pop(); }
       if (['map', 'journal', 'caseboard'].includes(a)) this.open(a); });
   },
@@ -493,7 +494,7 @@ export const UI = {
         <h3 style="margin-top:1em">Keyboard — click an action, then press a key</h3><div class="set">${Object.keys(DEFAULT_BINDS).map(a => `<span>${a}</span><button data-bind="${a}">${keyName(s.binds[a])}</button>`).join('')}</div>
         <h3 style="margin-top:1em">Controller</h3><p class="small dim">Left stick: move / steer · Right stick: look · A: jump · X: interact / enter car · Y: camera · B: crouch / back · RT/LT: accelerate / brake · L3: sprint · Start: pause · Back: map · D-pad & A: menus</p>
         <h3>Touch</h3><p class="small dim">Left side: joystick · Right side: drag to look · Buttons: Jump, Run, Use, Crouch, Cam, Phone, Menu</p>`;
-      if (tab === 'gameplay') sb.innerHTML = `<div class="set">${sel('cameraMode', 'Camera', [['third', 'Third-person'], ['first', 'First-person']])}${sl('camDist', 'Camera distance', 2.5, 12, 0.5)}${tg('gpsRoute', 'GPS route arrows on the road')}${sel('aiDifficulty', 'AI teammate difficulty', [['casual', 'Casual — slower, more help from you'], ['normal', 'Normal'], ['advanced', 'Advanced — fast and sharp']])}<span>Player name</span><input data-k="playerName" value="${esc(s.playerName)}" maxlength="20"></div>`;
+      if (tab === 'gameplay') sb.innerHTML = `<div class="set">${sel('cameraMode', 'Camera', [['third', 'Third-person'], ['first', 'First-person']])}${sl('camDist', 'Camera distance', 2.5, 12, 0.5)}${tg('gpsRoute', 'GPS route arrows on the road')}${tg('clueMarkers', 'Show hidden clues on the map (easier searching)')}${sel('aiDifficulty', 'AI teammate difficulty', [['casual', 'Casual — slower, more help from you'], ['normal', 'Normal'], ['advanced', 'Advanced — fast and sharp']])}<span>Player name</span><input data-k="playerName" value="${esc(s.playerName)}" maxlength="20"></div>`;
       if (tab === 'accessibility') sb.innerHTML = `<div class="set">${sl('subtitleSize', 'Subtitle size', 12, 32, 1)}${tg('subtitleBg', 'Subtitle background')}${sl('uiScale', 'Interface scale', 0.75, 1.5, 0.05)}${tg('colorblind', 'Colour-blind friendly markers')}${tg('reduceMotion', 'Reduce camera motion (no shake / head-bob)')}</div>`;
       if (tab === 'network') sb.innerHTML = `<p class="small dim">Leave empty to use the free public PeerJS server. To use your own server (see README), enter it here. All players must use the same server.</p><div class="set"><span>Server host</span><input data-k="peerHost" value="${esc(s.peerHost)}" placeholder="e.g. my-server.example.com"><span>Port</span><input data-k="peerPort" value="${esc(s.peerPort)}" placeholder="443"><span>Path</span><input data-k="peerPath" value="${esc(s.peerPath)}">${tg('peerSecure', 'Use HTTPS/WSS')}</div>
         <h3 style="margin-top:1em">TURN relay (optional)</h3><p class="small dim">If joining fails on office/school/mobile networks, a TURN relay passes the traffic through a server. Get one from a TURN provider (or run coturn) and every player enters the same details.</p>

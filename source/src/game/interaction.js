@@ -27,7 +27,8 @@ export const Interact = {
       if (d < bd) { bd = d; best = o; }
     }
     this.current = best;
-    if (best && Input.pressed('interact')) this.activate(best, a);
+    // E / controller X / touch USE — and a mouse click also works when a prompt is showing
+    if (best && (Input.pressed('interact') || (Input.clickL() && document.pointerLockElement))) this.activate(best, a);
   },
   activate(o, a) {
     a.interacting = 0.5;

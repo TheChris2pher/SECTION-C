@@ -13,6 +13,8 @@ const PUBLIC_ROOMS = 8;
 function peerOptions() {
   const s = G.settings, o = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
   if (s.turnUrl) o.config.iceServers.push({ urls: s.turnUrl.split(',').map(x => x.trim()), username: s.turnUser, credential: s.turnPass });
+  // when the game is served by the SECTION C server (e.g. on Render), use its own connection server
+  if (!s.peerHost && G.sameOriginPeer) { o.host = location.hostname; o.port = location.port ? +location.port : (location.protocol === 'https:' ? 443 : 80); o.path = '/sectionc'; o.secure = location.protocol === 'https:'; return o; }
   if (s.peerHost) { o.host = s.peerHost; if (s.peerPort) o.port = +s.peerPort; o.path = s.peerPath || '/'; o.secure = !!s.peerSecure; }
   return o;
 }

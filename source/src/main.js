@@ -52,6 +52,8 @@ async function boot() {
   G.traffic = new Traffic(G.settings.traffic); G.npcs = new Population(G.settings.npcs);
   G.events.on('settings', applySettings);
   setupNetHandlers();
+  // served by the SECTION C server (Render etc.)? then multiplayer uses that same server
+  if (location.protocol.startsWith('http')) fetch('sectionc-info').then(r => r.ok ? r.json() : null).then(j => { if (j && j.peer) G.sameOriginPeer = true; }).catch(() => {});
   UI.loading('Ready', 1); await frame();
   UI.mainMenu();
   last = performance.now(); requestAnimationFrame(loop);
@@ -90,8 +92,12 @@ export function startSession({ campaign, slot, assignments, names = {} }) {
   Cam.yaw = Math.PI; Cam.init = false; Cam.mode = G.settings.cameraMode;
   if (G.isHost) spawnVehicles();
   if (G.isHost) { // a 4-seat team car parked right next to the team
-    const spot = freeSpotNear(me.pos, 5); const old = G.vehicles.find(v => v.id === 'teamcar'); if (old) { old.remove(); G.vehicles.splice(G.vehicles.indexOf(old), 1); }
-    G.vehicles.push(new Vehicle('suv', spot.x, spot.z, 0, { id: 'teamcar', color: '#2b3a4a' }));
+    const old = G.vehicles.find(v => v.id === 'teamcar'); if (old) { old.remove(); G.vehicles.splice(G.vehicles.indexOf(old), 1); }
+    const spot = roadSpotNear(me.pos); G.vehicles.push(new Vehicle('suv', spot.x, spot.z, spot.yaw, { id: 'teamcar', color: '#2b3a4a' }));
+    // the whole team waits on the pavement right beside the car
+    const sx = Math.cos(spot.yaw), sz = -Math.sin(spot.yaw); // car's right side (towards the kerb)
+    CHARACTERS.forEach((c, i) => { const a = G.actors[c.id], f = (i - 1.5) * 1.3; a.place(spot.x + sx * 2.6 + Math.sin(spot.yaw) * f, spot.z + sz * 2.6 + Math.cos(spot.yaw) * f, spot.yaw + Math.PI / 2); });
+    Cam.yaw = spot.yaw - Math.PI / 2 + 0.4;
   }
   G.missions = new MissionSystem(); G.missions.refreshStarts();
   setupWorldInteractables();
@@ -104,10 +110,10 @@ export function startSession({ campaign, slot, assignments, names = {} }) {
 
 function spawnVehicles() {
   // each protagonist's own vehicle, parked at their home
-  for (const c of CHARACTERS) { const h = POI[c.home]; G.vehicles.push(new Vehicle(c.vehicle.type, h.entrance.x + 7, h.entrance.z + 7, 0, { id: 'sig_' + c.id, owner: c.id, color: c.vehicle.color })); }
+  for (const c of CHARACTERS) { const h = POI[c.home], sp = roadSpotNear(h.entrance); G.vehicles.push(new Vehicle(c.vehicle.type, sp.x, sp.z, sp.yaw, { id: 'sig_' + c.id, owner: c.id, color: c.vehicle.color })); }
   // bought vehicles at the local player's home
   const homeP = POI[CHAR[G.localId].home];
-  (G.profile.vehicles || []).forEach((t, i) => G.vehicles.push(new Vehicle(t, homeP.entrance.x + 14 + i * 6, homeP.entrance.z + 7, 0, { id: 'own_' + t, owner: G.localId })));
+  (G.profile.vehicles || []).forEach((t) => { const sp = roadSpotNear(homeP.entrance); G.vehicles.push(new Vehicle(t, sp.x, sp.z, sp.yaw, { id: 'own_' + t, owner: G.localId })); });
   // free parked vehicles — anyone can drive these
   const kinds = ['sedan', 'bike', 'scooter', 'sedan', 'suv', 'van', 'bike', 'sedan', 'scooter', 'truck'];
   const colors = ['#c8c8c8', '#2a2a2a', '#e8e8e8', '#8a1a1a', '#1a3a6a', '#d8b02a', '#3a5a3a', '#6a6a7a', '#e86a2a', '#f0f0f0'];
@@ -129,10 +135,31 @@ G.spawnTeamVan = () => {
   const old = G.vehicles.find(v => v.id === 'teamvan');
   if (G.vehicles.some(v => v.def.seats >= 4 && !v.mission && v.pos.distanceTo(me.pos) < 60)) return; // a 4-seater is already close
   if (old) { if (old.seats.some(Boolean)) return; old.remove(); G.vehicles.splice(G.vehicles.indexOf(old), 1); }
-  const spot = freeSpotNear(me.pos, 6);
-  G.vehicles.push(new Vehicle('van', spot.x, spot.z, me.yaw, { id: 'teamvan', color: '#2b2f36' }));
+  const spot = roadSpotNear(me.pos);
+  G.vehicles.push(new Vehicle('van', spot.x, spot.z, spot.yaw, { id: 'teamvan', color: '#2b2f36' }));
   G.events.emit('toast', 'Team van is parked next to you');
 };
+// nearest free parking spot on a road edge, facing along the road
+function roadSpotNear(p, maxD = 400) {
+  const N = G.world.nodes; let best = null, bd = 1e9;
+  for (const [ia, ib] of G.world.edges) {
+    const A = N[ia], B = N[ib]; if (A.mountain || B.mountain) continue;
+    const dx = B.x - A.x, dz = B.z - A.z, L2 = dx * dx + dz * dz || 1, len = Math.sqrt(L2);
+    const ux = dx / len, uz = dz / len, nx = -uz, nz = ux, half = (Math.abs(A.x) === 780 && Math.abs(B.x) === 780) || (Math.abs(A.z) === 780 && Math.abs(B.z) === 780) ? 8 : 6;
+    let t = ((p.x - A.x) * dx + (p.z - A.z) * dz) / L2; t = Math.max(0.12, Math.min(0.88, t));
+    for (const side of [1, -1]) for (const shift of [0, 8, -8, 16, -16, 24, -24]) {
+      const tt = Math.max(0.1, Math.min(0.9, t + shift / len)), off = side * (half - 1.4);
+      const x = A.x + dx * tt + nx * off, z = A.z + dz * tt + nz * off, d = Math.hypot(x - p.x, z - p.z);
+      if (d > maxD || d >= bd) continue;
+      const hits = (cx, cz) => { for (const c of G.world.query(cx, cz, 3)) { const qx = Math.max(c.x0, Math.min(cx, c.x1)), qz = Math.max(c.z0, Math.min(cz, c.z1)); if (Math.hypot(cx - qx, cz - qz) < 1.3) return true; } return false; };
+      if (hits(x, z) || hits(x + ux * 2.4, z + uz * 2.4) || hits(x - ux * 2.4, z - uz * 2.4) || G.allVehicles().some(v => Math.hypot(v.pos.x - x, v.pos.z - z) < 6)) continue;
+      bd = d; best = { x, z, yaw: Math.atan2(ux, uz) + (side < 0 ? Math.PI : 0) };
+    }
+  }
+  return best || { ...freeSpotNear(p, 6), yaw: 0 };
+}
+G.roadSpotNear = roadSpotNear;
+G.resetVehicle = (a = local()) => { const v = a?.vehicle; if (!v) return G.events.emit('toast', 'Get in a vehicle first'); const sp = roadSpotNear(v.pos, 600); v.pos.set(sp.x, G.world.height(sp.x, sp.z), sp.z); v.yaw = sp.yaw; v.speed = 0; G.events.emit('toast', 'Vehicle moved back onto the road'); };
 function freeSpotNear(p, start = 6) { for (let t = 0; t < 40; t++) { const ang = t * 0.7, rr = start + t * 0.5, x = p.x + Math.cos(ang) * rr, z = p.z + Math.sin(ang) * rr; if (!G.world.query(x, z, 3).size && !G.vehicles.some(v => v.pos.distanceTo(new THREE.Vector3(x, v.pos.y, z)) < 5)) return { x, z }; } return { x: p.x + 5, z: p.z + 5 }; }
 G.events.on('missionStart', () => { if (G.isHost && G.running) G.spawnTeamVan(); });
 
@@ -176,10 +203,8 @@ G.spawnOwnedVehicle = (type, forId = G.localId, sig = false) => {
   if (sig) type = CHAR[forId].vehicle.type;
   const old = G.vehicles.find(v => v.id === id);
   if (old) { if (old.seats.some(s => s)) return G.events.emit('toast', 'Someone is using it right now'); old.remove(); G.vehicles.splice(G.vehicles.indexOf(old), 1); }
-  // find a free road spot near the player
-  let bx = a.pos.x + 5, bz = a.pos.z + 5;
-  for (let t = 0; t < 30; t++) { const ang = t * 0.7, rr = 6 + t * 0.5, x = a.pos.x + Math.cos(ang) * rr, z = a.pos.z + Math.sin(ang) * rr; if (!G.world.query(x, z, 3).size) { bx = x; bz = z; break; } }
-  G.vehicles.push(new Vehicle(type, bx, bz, a.yaw, { id, owner: forId, color }));
+  const sp = roadSpotNear(a.pos);
+  G.vehicles.push(new Vehicle(type, sp.x, sp.z, sp.yaw, { id, owner: forId, color }));
   G.events.emit('toast', `${sig ? CHAR[forId].vehicle.name : VTYPES[type].name} delivered nearby`);
 };
 

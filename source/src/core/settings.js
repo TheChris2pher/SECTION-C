@@ -36,7 +36,7 @@ export function defaultSettings() {
     master: 0.8, music: 0.45, sfx: 0.8, dialogue: 1.0, voicesOn: true, npcVoices: true,
     mouseSens: 1.0, padSens: 1.0, invertY: false, cameraMode: 'third', camDist: 5.5,
     subtitleSize: 18, subtitleBg: true, uiScale: 1.0, colorblind: false, reduceMotion: false,
-    aiDifficulty: 'normal', touchMode: 'auto', gpsRoute: true, binds: { ...DEFAULT_BINDS }, playerName: 'Player' + Math.floor(Math.random() * 900 + 100),
+    aiDifficulty: 'normal', touchMode: 'auto', gpsRoute: true, clueMarkers: true, binds: { ...DEFAULT_BINDS }, playerName: 'Player' + Math.floor(Math.random() * 900 + 100),
     peerHost: '', peerPort: '', peerPath: '/', peerSecure: true, turnUrl: '', turnUser: '', turnPass: '',
   };
 }

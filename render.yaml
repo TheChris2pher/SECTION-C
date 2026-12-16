@@ -1,0 +1,16 @@
+# Render Blueprint: one free web service that serves the game AND the multiplayer
+# connection server on the same address. Render → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: section-c
+    runtime: node
+    plan: free
+    rootDir: source/server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: STATIC_DIR
+        value: ../..
+      - key: PROXIED
+        value: "true"
