@@ -3,6 +3,9 @@
 // actions, mission completion and rewards. Rooms are joined with a 5-letter
 // code; public matchmaking scans a set of well-known public room ids.
 import Peer from 'peerjs';
+import { RelayPeer } from './relay.js';
+// on the SECTION C server (Render etc.) use the WebSocket relay; elsewhere direct WebRTC
+const makePeer = (id) => G.relay ? new RelayPeer(id) : (id ? new Peer(id, peerOptions()) : new Peer(peerOptions()));
 import { G, GAME_VERSION } from '../core/ctx.js';
 import { makeCode } from '../core/util.js';
 import { CHARACTERS } from '../actors/characters.js';
@@ -30,9 +33,10 @@ export class Net {
   on(t, f) { this.handlers[t] = f; }
 
   // ---------------- HOST ----------------
-  host(code = makeCode(), isPublic = false) {
+  async host(code = makeCode(), isPublic = false) {
+    await G.relayProbe; // wait until we know whether the SECTION C relay server is available
     return timeout(new Promise((res, rej) => {
-      const p = new Peer(PREFIX + code, peerOptions());
+      const p = makePeer(PREFIX + code);
       p.on('open', () => { this.peer = p; this.isHost = true; this.code = code; this.isPublic = isPublic; G.isHost = true; this.initLobby(); res(code); });
       p.on('error', (e) => { if (!this.peer) { p.destroy(); rej(new Error(e.type === 'unavailable-id' ? 'Room code already in use' : 'Network error: ' + e.type)); } else console.warn('[net]', e.type); });
       p.on('connection', (c) => this.accept(c));
@@ -110,10 +114,11 @@ export class Net {
   humansChars() { return this.lobby.players.filter(p => p.connected).map(p => p.char); }
 
   // ---------------- CLIENT ----------------
-  join(code, pref) {
+  async join(code, pref) {
+    await G.relayProbe;
     code = String(code || '').trim().toUpperCase();
     return timeout(new Promise((res, rej) => {
-      const p = new Peer(peerOptions()); let done = false;
+      const p = makePeer(); let done = false;
       const fail = (m) => { if (done) return; done = true; try { p.destroy(); } catch {} rej(new Error(m)); };
       p.on('error', (e) => fail(e.type === 'peer-unavailable' ? 'Room not found. Check the code.' : 'Network error: ' + e.type));
       p.on('open', () => {

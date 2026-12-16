@@ -53,7 +53,7 @@ async function boot() {
   G.events.on('settings', applySettings);
   setupNetHandlers();
   // served by the SECTION C server (Render etc.)? then multiplayer uses that same server
-  if (location.protocol.startsWith('http')) fetch('sectionc-info').then(r => r.ok ? r.json() : null).then(j => { if (j && j.peer) G.sameOriginPeer = true; }).catch(() => {});
+  G.relayProbe = !location.protocol.startsWith('http') ? Promise.resolve() : fetch('sectionc-info').then(r => r.ok ? r.json() : null).then(j => { if (j && j.peer) G.sameOriginPeer = true; if (j && j.relay) G.relay = true; }).catch(() => {});
   UI.loading('Ready', 1); await frame();
   UI.mainMenu();
   last = performance.now(); requestAnimationFrame(loop);
