@@ -1,0 +1,50 @@
+import { G } from './ctx.js';
+import { store } from './util.js';
+
+export const DEFAULT_BINDS = {
+  forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', crouch: 'ControlLeft',
+  jump: 'Space', interact: 'KeyE', vehicle: 'KeyF', flashlight: 'KeyL', action: 'KeyR', camera: 'KeyV', map: 'KeyM',
+  inventory: 'KeyI', phone: 'Tab', pause: 'Escape', journal: 'KeyJ', caseboard: 'KeyC', handbrake: 'Space', horn: 'KeyH',
+};
+
+export const PRESETS = {
+  low:    { shadows: false, shadowSize: 1024, pixelRatio: 0.6, viewDist: 450, npcs: 18, traffic: 12, trees: 0.4, post: false, ao: false },
+  medium: { shadows: true,  shadowSize: 1024, pixelRatio: 0.85, viewDist: 700, npcs: 34, traffic: 20, trees: 0.7, post: true, ao: false },
+  high:   { shadows: true,  shadowSize: 2048, pixelRatio: 1.0, viewDist: 1000, npcs: 50, traffic: 28, trees: 1, post: true, ao: false },
+  ultra:  { shadows: true,  shadowSize: 4096, pixelRatio: 1.25, viewDist: 1500, npcs: 70, traffic: 36, trees: 1, post: true, ao: true },
+};
+
+export function recommendPreset() {
+  // Pick a preset from what the browser reports; low-end and phones get Low.
+  try {
+    const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
+    const c = document.createElement('canvas'); const gl = c.getContext('webgl2');
+    let gpu = '';
+    if (gl) { const ext = gl.getExtension('WEBGL_debug_renderer_info'); if (ext) gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || ''; }
+    const soft = /swiftshader|llvmpipe|software|basic render/i.test(gpu);
+    const mobile = /android|iphone|ipad/i.test(navigator.userAgent);
+    if (soft || mobile || mem <= 2 || cores <= 2) return 'low';
+    if (/rtx|radeon rx|apple m[1-9]|arc/i.test(gpu) && mem >= 8) return 'high';
+    return 'medium';
+  } catch { return 'medium'; }
+}
+
+export function defaultSettings() {
+  const preset = recommendPreset();
+  return {
+    preset, ...PRESETS[preset], fpsLimit: 60, fov: 70,
+    master: 0.8, music: 0.45, sfx: 0.8, dialogue: 1.0, voicesOn: true, npcVoices: true,
+    mouseSens: 1.0, padSens: 1.0, invertY: false, cameraMode: 'third', camDist: 5.5,
+    subtitleSize: 18, subtitleBg: true, uiScale: 1.0, colorblind: false, reduceMotion: false,
+    aiDifficulty: 'normal', touchMode: 'auto', gpsRoute: true, binds: { ...DEFAULT_BINDS }, playerName: 'Player' + Math.floor(Math.random() * 900 + 100),
+    peerHost: '', peerPort: '', peerPath: '/', peerSecure: true, turnUrl: '', turnUser: '', turnPass: '',
+  };
+}
+
+export function loadSettings() {
+  const s = { ...defaultSettings(), ...(store.get('sectionc_settings') || {}) };
+  s.binds = { ...DEFAULT_BINDS, ...(s.binds || {}) };
+  G.settings = s; return s;
+}
+export function saveSettings() { store.set('sectionc_settings', G.settings); G.events.emit('settings'); }
+export function applyPreset(name) { Object.assign(G.settings, PRESETS[name], { preset: name }); saveSettings(); }

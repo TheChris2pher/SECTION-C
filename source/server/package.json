@@ -1,0 +1,8 @@
+{
+  "name": "sectionc-peer-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional self-hosted connection (signalling) server for SECTION C multiplayer",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "peer": "^1.0.2", "express": "^4.21.0" }
+}

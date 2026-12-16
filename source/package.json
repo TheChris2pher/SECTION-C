@@ -1,0 +1,27 @@
+{
+  "name": "section-c",
+  "version": "0.1.0",
+  "description": "SECTION C — open-world multiplayer crime thriller (browser, three.js)",
+  "main": "src/main.js",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "server": "cd server && npm install && npm start"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@pmndrs/assets": "^1.7.0",
+    "esbuild": "^0.24.0",
+    "peerjs": "^1.5.4",
+    "three": "^0.170.0"
+  },
+  "private": true,
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "meshoptimizer": "^0.21.0",
+    "sharp": "^0.35.6"
+  }
+}
