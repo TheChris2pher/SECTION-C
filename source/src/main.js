@@ -301,6 +301,7 @@ function setupNetHandlers() {
       if (d.v && a.vehicle && a.seat === 0 && a.vehicle.id === d.v.id) { const v = a.vehicle; v.netT = d.v; }
     });
     n.on('act', (d, p) => { const a = G.actors[p.char]; if (a) Interact.remoteAct(d.id, a); });
+    n.on('reqStart', (d, p) => { const M = G.missions; if (M.active) return; const m = M.available().find(x => x.id === d.id); if (m) { M.start(m.id); UI.toast(`${p.name || 'A friend'} started: ${m.title}`); } });
     n.on('exitVeh', (d, p) => { const a = G.actors[p.char]; if (a) G.vehicleExit(a); });
     n.on('enterVeh', (d, p) => { const a = G.actors[p.char], v = G.vehicles.find(x => x.id === d.id); if (a && v && v.pos.distanceTo(a.pos) < v.def.len / 2 + 4) G.vehicleEnter(a, v, v.freeSeat(0)); });
     n.on('dlgNext', () => Dialogue.advance());

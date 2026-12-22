@@ -371,7 +371,9 @@ H.tail = (s) => {
     car = new Vehicle(s.vtype || 'sedan', st.x, st.z, st.yaw, { id: 'mtail' + (TAGN++), color: s.color || '#30343a', persist: false }); car.target = false; car.tailCar = true; G.vehicles.push(car);
     npc.root && (npc.root.visible = false); npc.model?.root && (npc.model.root.visible = false);
   }
+  let started = false; // the target waits until you arrive — you can't lose someone you never found
   npc.update = (dt) => {
+    if (!started) { npc.state = 'idle'; npc.speed = 0; return; }
     const tgt = path[i];
     if (byCar) {
       if (!tgt) { if (car && npc.hidden !== false) { npc.hidden = false; npc.pos.set(car.pos.x + 2.2, 0, car.pos.z); npc.root && (npc.root.visible = true); npc.model?.root && (npc.model.root.visible = true); } return; }
@@ -393,8 +395,10 @@ H.tail = (s) => {
   if (aiRole) aiJob(role, npc.pos, { stay: true, solo: true });
   const pos = () => car && i < path.length ? car.pos : npc.pos;
   return {
-    get text() { return roleTxt(role) + (s.text || `Follow ${s.npc.name}`) + (byCar ? ` — tail the dark ${car.def.name}, not too close` : ` — don't get too close`); }, get markers() { return [pos()]; }, live: () => [pos()], get warn() { return warn; },
-    update(dt) { if (aiRole) { const a = G.actors[role], t = a.task, p = pos(); if (t) { const back = Math.atan2(p.x - a.pos.x, p.z - a.pos.z); t.x = p.x - Math.sin(back) * 14; t.z = p.z - Math.cos(back) * 14; } if (i >= path.length) return 'done'; return null; }
+    get text() { if (!started) return roleTxt(role) + `Find ${s.npc.name} (marked) and keep your distance`; return roleTxt(role) + (s.text || `Follow ${s.npc.name}`) + (byCar ? ` — tail the dark ${car.def.name}, not too close` : ` — don't get too close`); }, get markers() { return [pos()]; }, live: () => [pos()], get warn() { return warn; },
+    update(dt) {
+      if (!started) { const p0 = pos(), who = aiRole ? [G.actors[role]] : humans(); if (who.some(h => h && h.pos.distanceTo(p0) < far * 0.8)) { started = true; G.events.emit('toast', `${s.npc.name} is on the move — follow!`); } else return null; }
+      if (aiRole) { const a = G.actors[role], t = a.task, p = pos(); if (t) { const back = Math.atan2(p.x - a.pos.x, p.z - a.pos.z); t.x = p.x - Math.sin(back) * 14; t.z = p.z - Math.cos(back) * 14; } if (i >= path.length) return 'done'; return null; }
       const p = pos(), dmin = Math.min(...humans().map(h => h.pos.distanceTo(p)));
       if (dmin < close) { warn += dt; if (warn > 2.5) return 'fail'; G.events.emit('hint', 'Too close! Back off.'); } else warn = Math.max(0, warn - dt);
       if (dmin > far) { lost += dt; G.events.emit('hint', 'You are losing them!'); if (lost > (byCar ? 12 : 8)) return 'fail'; } else lost = 0;
@@ -473,8 +477,15 @@ export class MissionSystem {
   available() { return [this.nextMain(), ...this.sides()].filter(Boolean); }
   refreshStarts() {
     Interact.clear('mstart'); this.startIds = [];
-    if (this.active || !G.isHost) return;
-    for (const m of this.available()) { const p = point(m.start, false); this.startIds.push(Interact.add({ owner: 'mstart', shared: true, x: p.x, z: p.z, r: 4, label: `${m.side ? 'Side job' : 'Start'}: ${m.title}`, act: () => this.start(m.id) })); }
+    if (this.active || !G.isHost) return; // friends see these too (shared) and their E goes to the host
+    // A side job that shares its spot with the next story mission stands a few metres aside.
+    const used = new Map();
+    for (const m of this.available()) {
+      const p = point(m.start, false), k = Math.round(p.x) + ',' + Math.round(p.z), n = used.get(k) || 0; used.set(k, n + 1);
+      const x = p.x + (n ? Math.cos(n * 2.1) * 6 : 0), z = p.z + (n ? Math.sin(n * 2.1) * 6 : 0);
+      this.startIds.push(Interact.add({ owner: 'mstart', shared: true, x, z, r: 4, label: `${m.side ? 'Side job' : 'Start'}: ${m.title}`,
+        act: () => this.start(m.id) }));
+    }
   }
   start(id) {
     if (this.active) return; const m = BYID[id]; if (!m) return;
