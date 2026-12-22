@@ -149,6 +149,21 @@ function alignedRests(B, S, srcScene) {
   bones.forEach((b, i) => b.quaternion.copy(saved[i])); B.scene.updateMatrixWorld(true);
   return out;
 }
+// The hips' up/down motion (knees bend → body drops) in world space, scaled by hip height and
+// turned into the target's hips position track. Without it the feet float during walk/run cycles.
+function hipTrack(clip, srcScene, B) {
+  const tr = clip.tracks.find(t => /Hips\.position$/.test(t.name)); if (!tr) return null;
+  srcScene.updateMatrixWorld(true); B.scene.updateMatrixWorld(true);
+  let sh = null, th = null; srcScene.traverse(o => { if (!sh && /Hips$/.test(o.name)) sh = o; }); B.scene.traverse(o => { if (!th && o.isBone && /Hips$/.test(o.name)) th = o; });
+  if (!sh || !th) return null;
+  const Ms = sh.parent.matrixWorld, Mt = th.parent.matrixWorld, iMt = Mt.clone().invert();
+  const sRest = sh.getWorldPosition(new THREE.Vector3()), tRest = th.getWorldPosition(new THREE.Vector3());
+  const k = tRest.y / Math.max(1e-3, sRest.y); // both rigs stand on y = 0
+  const v = new THREE.Vector3(), out = new Float32Array(tr.values.length);
+  for (let i = 0; i < tr.values.length; i += 3) { v.set(tr.values[i], tr.values[i + 1], tr.values[i + 2]).applyMatrix4(Ms); const dy = (v.y - sRest.y) * k; v.set(tRest.x, tRest.y + dy, tRest.z).applyMatrix4(iMt); out[i] = v.x; out[i + 1] = v.y; out[i + 2] = v.z; }
+  return new THREE.VectorKeyframeTrack(B.nameOf.Hips + '.position', tr.times, out);
+}
+const withHips = (clip, src, srcScene, B) => { try { const h = hipTrack(src, srcScene, B); if (h) clip.tracks.push(h); clip.resetDuration?.(); clip.duration = src.duration; } catch (e) { console.warn('[realhuman] hips', e); } return clip; };
 const clipToTracks = (clip) => clip.tracks.filter(t => t.name.endsWith('.quaternion')).map(t => [STRIP(t.name.split('.')[0]), 'q', t.times, t.values]);
 function makeBase(scene, kind) {
   const B = { scene, kind, hf: true, flip: kind === 'soldier' ? Math.PI : 0, rest: {}, restPos: {}, nameOf: {} };
@@ -158,13 +173,15 @@ function makeBase(scene, kind) {
   B.wr = worldRests(scene); A.srcW ||= worldRests(b.scene); const MW = mxWorldRests(B);
   B.parentOf = {}; scene.traverse(o => { if (o.isBone && o.parent?.isBone) B.parentOf[STRIP(o.name)] = STRIP(o.parent.name); });
   const TX1 = alignedRests(B, A.srcW), TX2 = alignedRests(B, MW);
-  const X = (n, nm) => { const c = get(b, n); return retargetW(clipToTracks(c), nm, c.duration, A.srcW, B, 0, TX1); };
+  const X = (n, nm) => { const c = get(b, n); return withHips(retargetW(clipToTracks(c), nm, c.duration, A.srcW, B, 0, TX1), c, b.scene, B); };
   B.clips = { idle: X('idle', 'idle'), walk: X('walk', 'walk'), run: X('run', 'run'), sneak: X('sneak_pose', 'sneak'), agree: X('agree', 'agree') };
+  B.clips.xb_idle = B.clips.idle; B.clips.xb_walk = B.clips.walk; B.clips.xb_run = B.clips.run; // Xbot versions kept for comparison
   // real motion capture (Mixamo, via three.js Soldier) for standing, walking and running
   if (A.sa) try {
     A.saW ||= worldRests(A.sa.scene); const TX3 = alignedRests(B, A.saW, A.sa.scene);
-    for (const [src, nm] of [['Idle', 'idle'], ['Walk', 'walk'], ['Run', 'run']]) { const c = A.sa.animations.find(x => x.name === src); if (c) B.clips[nm] = retargetW(clipToTracks(c), nm, c.duration, A.saW, B, 0, TX3); }
-    B.mocap = true;
+    for (const [src, nm] of [['Idle', 'idle'], ['Walk', 'walk'], ['Run', 'run']]) { const c = A.sa.animations.find(x => x.name === src); if (c) B.clips['sa_' + nm] = withHips(retargetW(clipToTracks(c), 'sa_' + nm, c.duration, A.saW, B, 0, TX3), c, A.sa.scene, B); }
+    B.clips.idle = B.clips.sa_idle || B.clips.idle; B.clips.walk = B.clips.sa_walk || B.clips.walk; // natural mocap walk; the run stays Xbot's
+    B.mocap = true; B.walkSpd = 1.5; B.runSpd = 3.4; // measured from the clips' strides; runs cycle a bit faster than their natural jog
   } catch (e) { console.warn('[realhuman] soldier clips', e); }
   for (const [k, c] of Object.entries(MX.clips)) B.clips['mx_' + k] = retargetW(c.tracks.map(([bn, pr, ti, va]) => [bn, pr, new Float32Array(ti), new Float32Array(va)]), 'mx_' + k, c.d, MW, B, c.hipY || 100, TX2);
   return B;
@@ -287,9 +304,9 @@ export class RealHuman {
     const seated = /^(sit|drive|drink|sitbench|eat)$/.test(state), posed = seated || /^(down|pray)$/.test(state);
     let k = 'idle', ts = 1;
     const mc = this.B?.mocap;
-    if (state === 'walk') { k = 'walk'; ts = Math.max(0.6, speed / (mc ? 1.45 : 1.6)); }
-    else if (state === 'run') { k = 'run'; ts = Math.max(0.7, speed / (mc ? 4.6 : 5.2)); }
-    else if (state === 'sprint') { k = 'run'; ts = mc ? Math.max(1.2, speed / 4.6) : 1.35; }
+    if (state === 'walk') { k = 'walk'; ts = Math.max(0.6, speed / (this.B?.walkSpd || (mc ? 1.45 : 1.6))); }
+    else if (state === 'run') { k = 'run'; ts = Math.min(1.6, Math.max(0.7, speed / (this.B?.runSpd || 5.2))); }
+    else if (state === 'sprint') { k = 'run'; ts = Math.min(1.8, Math.max(1.1, speed / (this.B?.runSpd || 5.2))); }
     else if (state === 'crouch') { k = speed > 0.3 ? 'walk' : 'sneak'; ts = 0.6; }
     else if (state === 'air') { k = 'run'; ts = 0.05; }
     else if (state === 'talk' || state === 'chat' || extra.talk) k = this.B?.hf ? 'idle' : 'agree';
