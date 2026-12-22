@@ -198,6 +198,10 @@ export const Combat = {
   playerInput(dt, a) {
     this.ensure(a);
     const pad = Input.pad, inVeh = !!a.vehicle;
+    // a reload always finishes on time, whatever else is going on (driving, a cutscene, a menu, switching guns)
+    a.reloadT = Math.max(0, (a.reloadT || 0) - dt);
+    if (this.reloading && a.reloadT <= 0) { const rw = this.reloading, RW = WEAPONS[rw], A0 = this.arms(); a.clip ??= {}; const need = RW.mag - (a.clip[rw] || 0), take = Math.min(need, A0.ammo[rw] || 0); a.clip[rw] = (a.clip[rw] || 0) + take; A0.ammo[rw] = (A0.ammo[rw] || 0) - take; this.reloading = null; }
+    if (this.reloading && this.reloading !== a.weapon) { this.reloading = null; a.reloadT = 0; }
     if (a.downT > 0 || G.uiBlocking || G.dialogueActive) { this.aiming = false; return; }
     if (inVeh && a.seat === 0) { this.aiming = false; return; } // drivers drive; passengers can shoot
     // switching
@@ -212,14 +216,13 @@ export const Combat = {
     const fireHeld = (Input.mouseL && !!document.pointerLockElement) || (pad && pad.rt > 0.4) || Input.key('fire');
     const firePressed = (Input.clickL() && !!document.pointerLockElement && !this.promptClick) || (pad && pad.rt > 0.4 && !this._rtPrev) || Input.pressed('fire');
     this._rtPrev = pad ? pad.rt > 0.4 : false;
-    a.reloadT = Math.max(0, (a.reloadT || 0) - dt); a.fireCd = Math.max(0, (a.fireCd || 0) - dt);
+    a.fireCd = Math.max(0, (a.fireCd || 0) - dt);
     if (w.mag) {
       a.clip ??= {}; const A = this.arms();
       if (a.clip[a.weapon] == null) { const take = Math.min(w.mag, A.ammo[a.weapon] || 0); a.clip[a.weapon] = take; A.ammo[a.weapon] = (A.ammo[a.weapon] || 0) - take; }
       const wantReload = Input.pressed('reload') || (pad && (Input.padPressed.has(14) || Input.padPressed.has(13)));
       if (wantReload && !(A.ammo[a.weapon] > 0) && a.clip[a.weapon] < w.mag) G.events.emit('hint', `No spare ${w.name} ammo — buy more at the gun shop (B) or pick it up from enemies`);
       if ((wantReload || (a.clip[a.weapon] === 0 && (A.ammo[a.weapon] || 0) > 0)) && a.reloadT <= 0 && a.clip[a.weapon] < w.mag && (A.ammo[a.weapon] || 0) > 0) { a.reloadT = w.mag > 10 ? 1.6 : 1.1; Audio.click(); this.reloading = a.weapon; }
-      if (a.reloadT <= 0 && this.reloading === a.weapon) { const need = w.mag - a.clip[a.weapon], take = Math.min(need, A.ammo[a.weapon] || 0); a.clip[a.weapon] += take; A.ammo[a.weapon] -= take; this.reloading = null; }
     }
     if (this.aiming) a.yaw = G.camera ? Math.atan2(-(G.camera.getWorldDirection(tmp).x), -tmp.z) + Math.PI : a.yaw;
     if (this.aiming || this.fireHold > 0) this.assist(dt, a, w);
