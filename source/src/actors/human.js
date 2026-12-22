@@ -194,7 +194,7 @@ export function randomAppearance(r) {
     model: r.pick(NPCM), tint: r.pick(TINTS),
     skin: r.pick(skins), shirt: r.pick(shirts), pants: female && r() < 0.5 ? r.pick(['#a02a5a', '#e0c040', '#2a8a8a', '#8a2a2a']) : r.pick(pants), shoes: r.pick(['#222', '#5a3a2a', '#ddd']),
     hair: r.pick(['#111', '#1a1410', '#2a1e14', '#555']), hairStyle: female ? 'long' : r.pick(['short', 'short', 'messy', 'side', 'buzz']),
-    meters: female ? 1.5 + r() * 0.15 : 1.6 + r() * 0.18, build: female ? 0.88 : 0.95 + r() * 0.15, muscle: r() * 0.5, fat: r() * 0.6,
+    meters: female ? 1.64 : 1.75, /* same height for everyone */ build: female ? 0.88 : 0.95 + r() * 0.15, muscle: r() * 0.5, fat: r() * 0.6,
     topi: !female && r() < 0.18 ? r.pick(['#a03a3a', '#3a3a8a', '#8a6a3a']) : null, shortSleeve: r() < 0.4, beard: !female && r() < 0.12, stubble: !female && r() < 0.3,
   };
 }

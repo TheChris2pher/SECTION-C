@@ -137,7 +137,7 @@ export class Enemy {
     this.home = { x: o.x, z: o.z }; this.alert = !o.passive; this.passive = !!o.passive; this.fireT = r() * 1.5; this.mag = WEAPONS[this.weapon].mag || 0;
     this.strafe = r() < 0.5 ? 1 : -1; this.strafeT = 1 + r() * 2; this.dead = false; this.deadT = 0; this.target = null; this.aimK = 0; this.hitT = 0;
     this.keep = o.keep; this.leash = o.leash ?? 45; this.hold = o.hold || false; this.vehicle = null; this.surrender = false; this.civil = !!o.civil;
-    const look = { ...r.pick(F.looks), skin: r.pick(SKINS), meters: (o.boss ? 1.82 : 1.66 + r() * 0.16), build: 0.95 + r() * 0.2, muscle: 0.3 + r() * 0.5, fat: r() * 0.4, hair: '#111', hairStyle: r.pick(['short', 'buzz', 'messy', 'side']), beard: r() < 0.25, stubble: r() < 0.5, ...(o.look || {}) };
+    const look = { ...r.pick(F.looks), skin: r.pick(SKINS), meters: 1.75, build: 0.95 + r() * 0.2, muscle: 0.3 + r() * 0.5, fat: r() * 0.4, hair: '#111', hairStyle: r.pick(['short', 'buzz', 'messy', 'side']), beard: r() < 0.25, stubble: r() < 0.5, ...(o.look || {}) };
     const real = realHumansReady() && G.settings.realChars !== false && G.settings.preset !== 'low' && Combat.enemies.filter(e => e.real).length < (G.settings.preset === 'medium' ? 10 : 16);
     this.real = real; this.model = real ? new RealHuman(look) : new Human(look, 'low'); G.scene.add(this.model.root);
     this.gun = buildGun(this.weapon); G.scene.add(this.gun);
