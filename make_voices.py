@@ -11,7 +11,7 @@ It skips files that already exist, so you can stop and run it again any time.
 When it finishes, the game plays these voices automatically (index.html must sit next to
 the "voices" folder). Push the voices folder to GitHub and Render plays them too.
 """
-import asyncio, json, os, sys, time
+import asyncio, json, os, shutil, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = HERE if os.path.exists(os.path.join(HERE, 'voices', 'lines.json')) else os.path.abspath(os.path.join(HERE, '..', '..'))
@@ -43,14 +43,18 @@ async def main():
     lines = json.load(open(os.path.join(VOICES, 'lines.json'), encoding='utf-8'))
     for lang in ('en', 'ne'): os.makedirs(os.path.join(VOICES, lang), exist_ok=True)
     stats = {'ok': 0, 'skip': 0, 'fail': 0}; sem = asyncio.Semaphore(4); t0 = time.time()
-    tasks = [one(x, sem, stats) for x in lines]
-    for i in range(0, len(tasks), 40):
-        await asyncio.gather(*tasks[i:i + 40])
-        done = min(i + 40, len(tasks)); print(f'  {done}/{len(tasks)} lines  ({int(time.time() - t0)} s)', flush=True)
-    # tiny file the game checks to know a voice pack is present
+    for rnd in range(3):  # a second and third pass retry any line the voice service dropped
+        stats['fail'] = 0; tasks = [one(x, sem, stats) for x in lines]
+        for i in range(0, len(tasks), 40):
+            await asyncio.gather(*tasks[i:i + 40])
+            done = min(i + 40, len(tasks)); print(f'  pass {rnd + 1}: {done}/{len(tasks)} lines  ({int(time.time() - t0)} s)', flush=True)
+        if not stats['fail']: break
+    # tiny file the game checks to know a voice pack is present: a copy of any finished line
     probe = os.path.join(VOICES, 'probe.mp3')
     if not os.path.exists(probe):
-        await edge_tts.Communicate('Mahanagar', 'en-IN-PrabhatNeural').save(probe)
+        for x in lines:
+            src = os.path.join(VOICES, x['lang'], x['f'] + '.mp3')
+            if os.path.exists(src): shutil.copyfile(src, probe); break
     print(f"\nDone: {stats['ok']} made, {stats['skip']} already there, {stats['fail']} failed.")
     if stats['fail']: print('Run this again to retry the failed lines.')
     else: print('Voice pack ready. Open the game and turn on Settings > Audio > Voices.')
