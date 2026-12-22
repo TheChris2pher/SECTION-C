@@ -1,7 +1,7 @@
 {
-  "name": "section-c",
+  "name": "mahanagar",
   "version": "0.1.0",
-  "description": "SECTION C — open-world multiplayer crime thriller (browser, three.js)",
+  "description": "MAHANAGAR — open-world multiplayer crime game (browser, three.js)",
   "main": "src/main.js",
   "scripts": {
     "build": "node tools/build.mjs",

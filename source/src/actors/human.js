@@ -106,6 +106,7 @@ export class Human {
     this.root.traverse(o => { if (o.isMesh) o.userData.human = this; });
     this.s = s;
   }
+  handWorld(out) { this.root.updateWorldMatrix(true, true); return this.arms[1].hand.getWorldPosition(out); }
   setHeadVisible(v) { for (const m of this.headMeshes) m.visible = v; }
 
   animate(dt, state, speed = 0, extra = {}) {
@@ -173,6 +174,8 @@ export class Human {
     }
     if (extra.slap > 0) { const k = Math.sin(Math.min(1, extra.slap) * Math.PI); A[1].sh.rotation.x = -1.4 * k; A[1].sh.rotation.z = -0.6 * k; }
     if (extra.hit > 0) this.head.rotation.x = 0.5 * Math.sin(Math.min(1, extra.hit) * Math.PI);
+    if (extra.aim) { const pt = -(extra.aimPitch || 0); A[1].sh.rotation.x = -1.55 - pt; A[1].el.rotation.x = -0.05; A[1].sh.rotation.z = 0.15; A[0].sh.rotation.x = -1.45 - pt; A[0].sh.rotation.z = -0.55; A[0].el.rotation.x = -0.4; }
+    if (extra.hands) A.forEach((a, i) => { a.sh.rotation.x = -2.9; a.sh.rotation.z = (i ? -1 : 1) * 0.3; a.el.rotation.x = -0.4; });
     this.hips.position.y = hipY; this.spine.rotation.x += lean; if (extra.landK) this.hips.position.y -= extra.landK * 0.15;
     if (extra.headPitch != null && state !== 'sit' && state !== 'drive') this.neck.rotation.x = extra.headPitch * 0.4;
   }
@@ -185,7 +188,10 @@ export function randomAppearance(r) {
   const shirts = ['#c83a3a', '#3a5ac8', '#e8e0d0', '#3a8a5a', '#d8a030', '#6a3a8a', '#2a2a2a', '#8a8a8a', '#e08aa0', '#5ab0c8'];
   const pants = ['#2a3a5a', '#3a3a3a', '#5a4a3a', '#6a6a6a', '#1a1a2a', '#8a7a5a'];
   const female = r() < 0.5;
+  const NPCM = female ? ['f_casual', 'f_office', 'f_dress'] : ['m_tee', 'm_work', 'm_old', 'm_jacket', 'm_suit', 'm_tee', 'm_work'];
+  const TINTS = [null, null, '#8a9ab8', '#b8a080', '#7a6a6a', '#9ab89a', '#c0a0a8', '#6a7a8a'];
   return {
+    model: r.pick(NPCM), tint: r.pick(TINTS),
     skin: r.pick(skins), shirt: r.pick(shirts), pants: female && r() < 0.5 ? r.pick(['#a02a5a', '#e0c040', '#2a8a8a', '#8a2a2a']) : r.pick(pants), shoes: r.pick(['#222', '#5a3a2a', '#ddd']),
     hair: r.pick(['#111', '#1a1410', '#2a1e14', '#555']), hairStyle: female ? 'long' : r.pick(['short', 'short', 'messy', 'side', 'buzz']),
     meters: female ? 1.5 + r() * 0.15 : 1.6 + r() * 0.18, build: female ? 0.88 : 0.95 + r() * 0.15, muscle: r() * 0.5, fat: r() * 0.6,

@@ -24,7 +24,8 @@ export const Interact = {
       if (o.y != null && Math.abs(o.y - a.pos.y) > 3) continue;
       if (o.can && !o.can(a)) continue;
       if (o.role && o.role !== a.id) continue;
-      if (d < bd) { bd = d; best = o; }
+      const score = d - (o.owner === 'mission' || o.owner === 'mstart' ? 4 : 0) + (o.id === 'veh' ? 1.5 : 0); // mission objects win over getting into a car
+      if (score < bd) { bd = score; best = o; }
     }
     this.current = best;
     // E / controller X / touch USE — and a mouse click also works when a prompt is showing

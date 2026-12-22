@@ -1,4 +1,4 @@
-// SECTION C server: serves the game AND relays multiplayer traffic (WebSocket)
+// MAHANAGAR server: serves the game AND relays multiplayer traffic (WebSocket)
 // on the same address, e.g. on Render. Locally: `npm start`, then open http://localhost:9000
 const http = require('http');
 const path = require('path');
@@ -35,6 +35,6 @@ wss.on('connection', (ws) => {
   });
 });
 setInterval(() => { for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; try { ws.ping(); } catch {} } }, 20000);
-app.get('/sectionc-info', (_, res) => res.json({ relay: '/relay', game: 'SECTION C' }));
+app.get('/mahanagar-info', (_, res) => res.json({ relay: '/relay', game: 'MAHANAGAR' }));
 
-server.listen(PORT, HOST, () => console.log(`SECTION C on http://${HOST}:${PORT}  (game: ${STATIC}, multiplayer relay: /relay)`));
+server.listen(PORT, HOST, () => console.log(`MAHANAGAR on http://${HOST}:${PORT}  (game: ${STATIC}, multiplayer relay: /relay)`));

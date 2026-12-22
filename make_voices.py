@@ -1,0 +1,59 @@
+"""MAHANAGAR voice pack maker.
+
+Turns voices/lines.json into natural-sounding MP3s with Microsoft's free neural voices
+(the same voices Edge's "Read aloud" uses): Nepali (Sagar / Hemkala) and Indian English
+(Prabhat / Neerja). Each character gets their own pitch and speed.
+
+Run once from the game folder (needs Python 3.9+ and internet):
+    pip install edge-tts
+    python make_voices.py
+It skips files that already exist, so you can stop and run it again any time.
+When it finishes, the game plays these voices automatically (index.html must sit next to
+the "voices" folder). Push the voices folder to GitHub and Render plays them too.
+"""
+import asyncio, json, os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = HERE if os.path.exists(os.path.join(HERE, 'voices', 'lines.json')) else os.path.abspath(os.path.join(HERE, '..', '..'))
+VOICES = os.path.join(ROOT, 'voices')
+
+try:
+    import edge_tts
+except ImportError:
+    print('edge-tts is not installed. Run:  pip install edge-tts'); sys.exit(1)
+
+
+async def one(item, sem, stats):
+    out = os.path.join(VOICES, item['lang'], item['f'] + '.mp3')
+    if os.path.exists(out) and os.path.getsize(out) > 500:
+        stats['skip'] += 1; return
+    async with sem:
+        for attempt in range(4):
+            try:
+                c = edge_tts.Communicate(item['text'], item['voice'], rate=item['rate'], pitch=item['pitch'])
+                await c.save(out + '.part')
+                os.replace(out + '.part', out); stats['ok'] += 1
+                return
+            except Exception as e:  # network hiccup / rate limit: wait and retry
+                err = e; await asyncio.sleep(2 + attempt * 3)
+        stats['fail'] += 1; print('  failed:', item['f'], str(err)[:80])
+
+
+async def main():
+    lines = json.load(open(os.path.join(VOICES, 'lines.json'), encoding='utf-8'))
+    for lang in ('en', 'ne'): os.makedirs(os.path.join(VOICES, lang), exist_ok=True)
+    stats = {'ok': 0, 'skip': 0, 'fail': 0}; sem = asyncio.Semaphore(4); t0 = time.time()
+    tasks = [one(x, sem, stats) for x in lines]
+    for i in range(0, len(tasks), 40):
+        await asyncio.gather(*tasks[i:i + 40])
+        done = min(i + 40, len(tasks)); print(f'  {done}/{len(tasks)} lines  ({int(time.time() - t0)} s)', flush=True)
+    # tiny file the game checks to know a voice pack is present
+    probe = os.path.join(VOICES, 'probe.mp3')
+    if not os.path.exists(probe):
+        await edge_tts.Communicate('Mahanagar', 'en-IN-PrabhatNeural').save(probe)
+    print(f"\nDone: {stats['ok']} made, {stats['skip']} already there, {stats['fail']} failed.")
+    if stats['fail']: print('Run this again to retry the failed lines.')
+    else: print('Voice pack ready. Open the game and turn on Settings > Audio > Voices.')
+
+if __name__ == '__main__':
+    asyncio.run(main())

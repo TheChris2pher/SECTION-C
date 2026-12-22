@@ -1,8 +1,8 @@
 {
-  "name": "sectionc-peer-server",
+  "name": "mahanagar-peer-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Optional self-hosted connection (signalling) server for SECTION C multiplayer",
+  "description": "Optional self-hosted connection (signalling) server for MAHANAGAR multiplayer",
   "scripts": {
     "start": "node server.js"
   },

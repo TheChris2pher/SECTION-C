@@ -5,6 +5,7 @@ import { CHAR } from '../actors/characters.js';
 import { Audio } from '../core/audio.js';
 import { Cam } from '../actors/actor.js';
 import { NPC_NAMES } from './story.js';
+import { tr } from './story_ne.js';
 
 export const Dialogue = {
   queue: [], cur: null, timer: 0, done: null, pending: [],
@@ -28,7 +29,7 @@ export const Dialogue = {
     this.show(line); G.net?.broadcast({ t: 'dlg', line });
     this.setTalking(this.cur.spk, true); this.frame(this.cur.spk);
   },
-  show(line) { G.events.emit('dialogue', line); const n = G.npcs?.named.get(line.spk); Audio.speak(CHAR[line.spk] ? line.spk : 'npc', line.text, n ? { ...n.voice, slot: 4 + (n.voice.pitch * 10 | 0) } : { pitch: 0.9, slot: 5 }); G.dialogueActive = true; },
+  show(line) { line = { ...line, text: tr(line.text) }; G.events.emit('dialogue', line); const n = G.npcs?.named.get(line.spk); Audio.speak(CHAR[line.spk] ? line.spk : 'npc', line.text, n ? { ...n.voice, slot: 4 + (n.voice.pitch * 10 | 0) } : { pitch: 0.9, slot: 5 }); G.dialogueActive = true; },
   setTalking(spk, v) { const a = G.actors[spk] || G.npcs?.named.get(spk); if (a) a.talking = v; },
   frame(spk) {
     if (!this.cine) { Cam.cine = null; return; }

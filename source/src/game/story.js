@@ -1,403 +1,841 @@
-// SECTION C — original storyline. 50 main missions in 9 chapters + 6 side cases.
-// Clues to Niraj's true identity ("Saahu") are planted from Chapter 1 and
-// paid off in Chapter 8. Criminal activity is fictional and non-graphic.
+// MAHANAGAR — "Chaar Bhai" storyline. 50 main missions in 5 chapters + 6 side jobs.
+// Four friends from Galli No. 7 build a criminal empire: from a local gang fighting the
+// Bhairav bullies, through the Kaalo Baagh turf war, bank heists, the Syndicate of Seth
+// Jagat, all the way to the President of Mahanagar himself. Fictional city, fictional people.
+// About half of the steps are SPLIT jobs (each character at a different place at the same
+// time) and half are TOGETHER jobs (heists, robberies, battles, escapes).
 
 const CODES = { K: 'krish', A: 'aalok', U: 'kushal', N: 'niraj' };
 const L = (s) => { const i = s.indexOf('|'); const k = s.slice(0, i); return [CODES[k] || k, s.slice(i + 1)]; };
 const S = (...lines) => ({ t: 'scene', lines: lines.map(L) });
-const Sx = (opts, ...lines) => ({ t: 'scene', lines: lines.map(L), ...opts });
+const Sx = (o, ...lines) => ({ t: 'scene', lines: lines.map(L), ...o });
+const R = (...lines) => ({ t: 'radio', lines: lines.map(L) });
 const GO = (at, o = {}) => ({ t: 'goto', at, ...o });
 const T = (npc, at, lines, o = {}) => ({ t: 'talk', npc, at, lines: lines.map(L), ...o });
-const TW = (who, at, lines, o = {}) => ({ t: 'talk', with: who, at, lines: lines.map(L), ...o });
-const C = (at, items, o = {}) => ({ t: 'collect', at, items, ...o });
-const LAB = (item, o = {}) => ({ t: 'lab', item, role: 'kushal', ...o });
-const B = (q, opts, ans, hint, o = {}) => ({ t: 'board', q, opts, ans, hint, role: 'aalok', ...o });
-const CH = (q, opts, o = {}) => ({ t: 'choice', q, opts, ...o });
-const D = (to, o = {}) => ({ t: 'drive', to, ...o });
+const F = (at, faction, n, o = {}) => ({ t: 'fight', at, faction, n, ...o });
+const DEF = (at, dur, faction, o = {}) => ({ t: 'defend', at, dur, faction, ...o });
+const K = (at, name, faction, o = {}) => ({ t: 'kill', at, name, faction, ...o });
+const HOLD = (at, label, dur, o = {}) => ({ t: 'hold', at, label, dur, ...o });
+const LOOT = (at, n, money, o = {}) => ({ t: 'loot', at, n, money, ...o });
+const DR = (to, o = {}) => ({ t: 'drive', to, ...o });
+const ESC = (stars, o = {}) => ({ t: 'escape', stars, ...o });
+const STEAL = (at, to, vtype, o = {}) => ({ t: 'steal', at, to, vtype, ...o });
+const DES = (at, vtype, n, o = {}) => ({ t: 'destroy', at, vtype, n, ...o });
 const CHASE = (from, to, o = {}) => ({ t: 'chase', from, to, ...o });
 const TAIL = (npc, from, to, o = {}) => ({ t: 'tail', npc, from, to, ...o });
-const O = (at, dur, o = {}) => ({ t: 'observe', at, dur, ...o });
-const P = (at, label, o = {}) => ({ t: 'photo', at, label, ...o });
-const SL = (at, time, o = {}) => ({ t: 'sleep', at, time, ...o });
-const TEAM = (...tasks) => ({ t: 'team', tasks });
-export const NPC_NAMES = { Didi: 'Kamala Didi' };
+const CH = (q, opts, o = {}) => ({ t: 'choice', q, opts, ...o });
+const SPLIT = (parts) => ({ t: 'split', parts });
+const AMB = (to, faction, cars, o = {}) => ({ t: 'drive', to, ambush: { faction, cars, ...(o.amb || {}) }, ...o });
+const ESCORT = (from, to, o = {}) => ({ t: 'escort', from, to, ...o });
+const CARF = (faction, cars, o = {}) => ({ t: 'carfight', faction, cars, ...o });
+export const NPC_NAMES = {};
+export const EVIDENCE = {};
 const npc = (id, name, look = {}) => { NPC_NAMES[id] = name; return { id, name, look }; };
 
-export const EVIDENCE = {};
-const E = (id, name, type, desc) => { EVIDENCE[id] = { id, name, type, desc }; };
-E('ev_ledger_page', 'Torn ledger page', 'Document', 'A page of handwritten accounts with initials and amounts. One margin note: "H.B."');
-E('ev_footprint', 'Boot print in grey dust', 'Forensic', 'Size 9 work boot. The dust is not from the bank floor.');
-E('ev_guard_statement', "Guard Ram's statement", 'Statement', 'Ram says Suman left alone at 9:40 PM, "in a hurry, no bag".');
-E('ev_cctv_time', 'Bank CCTV timestamp', 'Digital', 'The camera shows Suman leaving at 9:40 PM — carrying a black bag.');
-E('ev_truck_photo', 'Photo: Trishul Cargo truck', 'Photograph', 'A cargo truck at midnight, plate BA 2 KHA 4417, loading boxes marked "Textiles".');
-E('ev_dust_report', 'Lab report: cement & dye dust', 'Forensic', 'Kushal: industrial cement mixed with textile dye. Found in the Industrial District.');
-E('ev_suman_id', "Suman's bank ID card", 'Object', 'Found behind crates inside Trishul Cargo.');
-E('ev_burnt_receipt', 'Half-burnt receipt', 'Document', 'A fuel receipt from Trishuli Fuel Station, 11:52 PM, the night Suman vanished.');
-E('ev_hb_code', 'Decoded margin: "H.B."', 'Forensic', 'The ink matches entries elsewhere. "H.B." appears next to the largest sums.');
-E('ev_green_thread', 'Green cotton thread', 'Object', 'Snagged on the temple drop box. Dark green, hoodie-weight cotton.');
-E('ev_note_hisab', 'Note: "Hisab barabar"', 'Document', 'A folded note left in the drop box: "Hisab barabar." — Accounts settled.');
-E('ev_pickup_photo', 'Photo: the pickup man', 'Photograph', 'A man in a grey cap collecting an envelope at the temple.');
-E('ev_room_key', 'Hotel key card — Room 307', 'Object', 'Hotel Himshikhar, Room 307. Booked under "H. Bahadur".');
-E('ev_cargo_manifest', 'Cargo manifest', 'Document', 'Lists "textiles" shipped every Thursday. Weights are double what textiles should weigh.');
-E('ev_cash_band', 'Bank cash band', 'Object', 'A Himal Bank cash band, dated the day Suman vanished.');
-E('ev_seal_bag', 'Evidence bag with broken seal', 'Object', 'The seal was cut cleanly — not torn. Someone opened it on purpose.');
-E('ev_club_tab', 'Club Neon bar tab', 'Document', 'A running tab under "N." — settled in cash every Thursday.');
-E('ev_shell_companies', 'Shell company papers', 'Document', 'Five companies, one address: Trishul Cargo. Signatory: "H. Bahadur".');
-E('ev_convoy_photo', 'Photo: night convoy', 'Photograph', 'Two trucks and a motorcycle escort leaving the fuel station.');
-E('ev_tire_tread', 'Motorcycle tyre tread cast', 'Forensic', 'A distinctive tread — a worn sport tyre with a patched cut.');
-E('ev_watch_receipt', 'Jeweller receipt', 'Document', 'Shrestha Jewellers: one gold watch, paid in cash. Name torn off.');
-E('ev_cash_boxes', 'Empty cash boxes', 'Object', 'Dozens of empty boxes stamped "Textiles". Fresh dust outlines on the floor.');
-E('ev_bridge_photo', 'Photo: bridge meeting', 'Photograph', 'A courier handing a ledger to a hooded figure under the bridge.');
-E('ev_river_sample', 'River bank soil', 'Forensic', 'Soil with the same cement-dye mix as the bank boot print.');
-E('ev_old_case', '2011 case file: "Saahu"', 'Document', "Aalok's father's file. A moneylender called Saahu, never caught. The case was closed in a day.");
-E('ev_cctv_diyo', 'CCTV still: hooded figure', 'Digital', 'The hooded figure who left Diyo’s envelope at the police HQ. Face hidden. Left-handed.');
-E('ev_bank_transfers', 'Bank transfer records', 'Digital', 'Money from the shell companies flows to an account opened by Bhim Malla.');
-E('ev_deepak_photo', 'Photo: Deepak meets Bhim', 'Photograph', 'The accountant Deepak hands a folder to old Bhim Malla.');
-E('ev_watch_strap', 'Burnt gold watch strap', 'Forensic', 'Recovered from the factory fire. A rare model — only three were ever sold in Deurali.');
-E('ev_niraj_alibi', "Niraj's 'puncture'", 'Statement', 'Night one: Niraj said his bike had a puncture. The next morning the tyre had no patch.');
-E('ev_second_phone', 'Second phone', 'Object', 'A cheap phone hidden in Niraj’s flat. Last message: "Thursday. Hisab barabar."');
-E('ev_hb_keyring', 'Keyring: "H.B."', 'Object', 'A keyring engraved "H.B." — Hisab Barabar. Niraj’s spare keys hang from it.');
-E('ev_master_ledger', 'The master ledger', 'Document', 'Fifteen years of accounts. The last pages are in Niraj’s handwriting.');
-E('ev_lost_dog', 'Dog collar', 'Object', 'A red collar with a bell: "Bhote".');
-E('ev_ghost_tape', 'Old cassette', 'Object', 'Factory ghost sounds… recorded by teenagers.');
-
-const nGita = npc('gita', 'Chief Inspector Gita Rana', { shirt: '#3a4a6a', pants: '#2a3040', hairStyle: 'long', height: 0.96 });
-const nRam = npc('ram', 'Ram (bank guard)', { shirt: '#4a5a3a', topi: '#8a3a3a' });
-const nMaya = npc('maya', 'Maya Thapa', { hairStyle: 'long', shirt: '#a03a5a' });
-const nSuman = npc('suman', 'Suman Thapa', { shirt: '#e8e0d0' });
-const nBikash = npc('bikash', 'Bikash', { shirt: '#3a3a3a', hairStyle: 'messy' });
+// people of Mahanagar
 const nDidi = npc('didi', 'Kamala Didi', { hairStyle: 'long', shirt: '#c8a030', height: 0.92 });
-const nShop = npc('shop', 'Hari Kaka (shopkeeper)', { topi: '#3a3a8a', beard: true });
-const nPickup = npc('pickup', 'Man in grey cap', { cap: '#6a6a6a', shirt: '#5a5a5a' });
-const nSunita = npc('sunita', 'Sunita (receptionist)', { hairStyle: 'long', shirt: '#2a2a4a' });
+const nThapa = npc('thapa', 'Thapa Dai (arms dealer)', { shirt: '#4a3a2a', beard: true, build: 1.2 });
+const nHari = npc('hari', 'Hari Kaka (shopkeeper)', { topi: '#3a3a8a', beard: true });
+const nMech = npc('mech', 'Bijay (mechanic)', { shirt: '#5a5a5a', cap: '#2a2a2a' });
+const nKale = npc('kale', 'Kale (informant)', { shirt: '#3a3a3a', hairStyle: 'messy' });
 const nRojina = npc('rojina', 'Rojina (bartender)', { hairStyle: 'long', shirt: '#1a1a1a' });
-const nPrakash = npc('prakash', 'Prakash (lab tech)', { glasses: true, shirt: '#e8e8e8' });
-const nHari = npc('hari', 'Hari Basnet (cargo manager)', { shirt: '#6a5a3a', build: 1.2 });
-const nElder = npc('elder', 'Ba (village elder)', { topi: '#8a6a3a', beard: true, height: 0.94 });
-const nFather = npc('father', 'Retd. Inspector Mohan Shah', { topi: '#3a3a3a', beard: true, height: 0.95 });
-const nArchivist = npc('archivist', 'Bimala (archivist)', { hairStyle: 'long', glasses: true });
-const nAama = npc('aama', 'Old Aama', { hairStyle: 'long', shirt: '#8a2a2a', height: 0.9 });
-const nManager = npc('bankmgr', 'Bank Manager Joshi', { shirt: '#1a1a2a', glasses: true });
-const nDeepak = npc('deepak', 'Deepak (accountant)', { shirt: '#8a8a8a', glasses: true });
-const nBhim = npc('bhim', 'Bhim Malla', { topi: '#5a1a1a', beard: true, build: 1.25 });
-const nJeweller = npc('jeweller', 'Mr. Shrestha (jeweller)', { shirt: '#6a1a1a', glasses: true });
-const nSanjay = npc('sanjay', 'Sanjay (courier)', { cap: '#2a4a2a', shirt: '#2a4a2a' });
+const nDhakal = npc('dhakal', 'SP Dhakal', { shirt: '#2b3d6b', cap: '#1f2a44', build: 1.2 });
+const nGuard = npc('gcap', 'Captain Rawal', { shirt: '#4a5a3a', cap: '#3a4a2a' });
+const nAide = npc('aide', 'Mr. Pandey (President\'s aide)', { shirt: '#1c1c22', glasses: true });
+const nClerk = npc('clerk', 'Shop clerk', { shirt: '#e8e8e8' });
+const nBanker = npc('banker', 'Manager Joshi', { shirt: '#1a1a2a', glasses: true });
+const nSmug = npc('smug', 'Gopal (smuggler)', { shirt: '#6a5a3a', topi: '#5a1a1a' });
+const nJourno = npc('journo', 'Sunita (reporter)', { hairStyle: 'long', shirt: '#2a2a4a' });
+const nRunner = npc('runner', 'Baagh runner', { shirt: '#141414', cap: '#8a1010' });
+const nBikash = npc('bikash', 'Bikash', { shirt: '#3a3a3a', hairStyle: 'messy' });
+const nCopKhadka = npc('khadka', 'Inspector Khadka', { shirt: '#2b3d6b', cap: '#1f2a44' });
 
 const m = (id, ch, title, start, purpose, steps, o = {}) => ({ id, ch, title, start, purpose, steps, ...o });
+export const CHAPTERS = ['', 'Galli No. 7', 'Turf War', 'Highway ka Raja', 'Bank ko Sapana', 'Seth ko Samrajya', 'Kalo Pani', 'Tal Nagar', 'Hawai Adda', 'Sahar Bandh', 'Mahanagar ko Raja'];
 
-export const MAIN = [
-  // ───────────── CHAPTER 1 — DEURALI ─────────────
-  m('m01', 1, 'Dawn in Deurali', 'square', 'Meet the four friends and the town.', [
-    Sx({ time: 6 * 60 + 30, weather: 'clear' }, 'K|Six-thirty. Deurali still smells like incense and diesel.', 'U|And milk tea. Do not forget the milk tea.', 'A|Some of us start work at seven, gentlemen.', 'K|Some of us translate insurance forms for a living, Aalok. Let me have this.', 'U|Where is Niraj? He said six.', 'K|Niraj said six. Niraj means nine.'),
-    GO('cafe', { text: 'Walk with the team to Chiya Ghar Cafe', all: true }),
-    S('Didi|Four chiya? Or three and one for the boy who is always late?', 'N|Four! I am here, I am here. Bike had a puncture on the ring road.', 'A|At six in the morning?', 'N|Punctures do not check the time, Inspector. Who is buying?', 'U|You lost at cards on Saturday. You are buying.', 'N|Fine, fine. Hisab barabar — accounts settled. Didi, put it on my tab.', 'K|(He always says that. Hisab barabar. Like a little prayer.)'),
-    { t: 'scene', lines: [L('A|My phone. It is the Chief. …Yes, ma\'am. On my way.'), L('A|A bank clerk did not come home last night. I have to go.'), L('N|Go catch your bad guys, hero. We will finish your tea.')], set: { niraj_late1: true } },
-  ], { focus: 'all' }),
-  m('m02', 1, 'The Missing Clerk', 'police', 'Open the first case: Suman Thapa has vanished.', [
-    T(nGita, 'police', ['gita|Inspector Shah. Suman Thapa, Himal Bank, senior clerk. Left work at 9:40, never reached home.', 'A|Any ransom call?', 'gita|Nothing. His wife Maya is at the bank now. Take Regmi from the lab with you.', 'A|Kushal is going to complain about the sunlight.', 'gita|Kushal always complains. Go.'], { role: 'aalok' }),
-    D('bank', { text: 'Drive to Himal Bank' }),
-    TEAM(
-      T(nMaya, 'bank', ['maya|He calls me every night at ten. Every night. Last night, nothing.', 'A|Did he mention any trouble at work?', 'maya|He said he found "mistakes in the old accounts". He was scared, Inspector.'], { role: 'aalok', inside: false }),
-      C('bank', ['ev_ledger_page', 'ev_footprint'], { role: 'kushal', inside: false, spread: 5, text: 'Examine the bank entrance' }),
-      T(nRam, 'bank', ['ram|I saw him leave at 9:40, sir. Alone. In a hurry. No bag, nothing.', 'K|No bag? He was carrying a bag in the morning.', 'ram|Ehh… maybe I did not see properly.'], { role: 'krish', inside: false, npcOff: 1 }),
-    ),
-    S('U|Boot print in grey dust, size nine. That dust is not from a bank.', 'A|And a torn page of accounts. Someone tore it from a ledger in a hurry.', 'K|The guard lied about the bag. Or someone told him to.'),
+const OLD = [
+  // ───────────── CHAPTER 1 — GALLI NO. 7 ─────────────
+  m('m01', 1, 'Chaar Bhai', 'teashop', 'The four friends stand up to the Bhairav Gang.', [
+    Sx({ time: 17 * 60, weather: 'clear' }, 'K|Same galli, same chiya, same problem.', 'N|Bhairav Gang again? They took Hari Kaka\'s whole week of earnings yesterday.', 'U|And they broke my phone repair stall. I am still angry. Also hungry.', 'A|I got kicked off the force for not taking their money. Now they own the police too.', 'didi|Babu haru… they are coming. Go home, please.', 'K|No, Didi. Today we stay.'),
+    F('teashop', 'street', 3, { text: 'Beat up the Bhairav collectors', label: 'Bhairav collectors', weapon: 'fists', radius: 7 }),
+    S('didi|Hey Bhagwan… you actually did it.', 'N|They ran like goats, dai!', 'A|They will come back. With more people.', 'K|Then we need more people too. And money. And something better than our fists.', 'U|So we are a gang now? We need a name.', 'N|Chaar Bhai. Four brothers. Simple.', 'K|Chaar Bhai it is.'),
+  ], { money: 300 }),
+  m('m02', 1, 'Paisa Chahiyo', 'home_krish', 'Each of the four earns the first money — on their own.', [
+    S('K|Rule one: a gang without money is just friends with bruises.', 'K|We split up. Everyone brings back something tonight.', 'A|I know a rich kid who leaves his car outside the mall. Easy.', 'U|There is an old ATM at Rastriya Bank with a lazy firewall.', 'N|I have a delivery job across town. Big tip, no questions.', 'K|And I collect what Bhairav\'s men owe the market. Go.'),
+    SPLIT({
+      krish: [T(nHari, 'market', ['hari|Krish babu? They took everything, the Bhairav boys.', 'K|Who has it now?', 'hari|Two of them drink at the corner every evening. Be careful.']), F('market:2', 'street', 2, { text: 'Take the money back from two Bhairav boys', weapon: 'fists' })],
+      aalok: [STEAL('mall', 'home_krish', 'sports', { color: '#e8e8e8', text: 'Steal the white sports car at the mall', label: 'white sports car' })],
+      kushal: [GO('bank', { text: 'Go to the ATM at Rastriya Bank' }), HOLD('bank', 'Hack the old ATM', 8, { prop: 'laptop', money: 400, done: 'ATM hacked: +Rs 400' })],
+      niraj: [GO('buspark', { text: 'Pick up the package at the bus park' }), DR('dhaba', { text: 'Deliver it to the Highway Dhaba (on time!)', time: 150 })],
+    }),
+    GO('home_krish', { text: 'Meet back at the hideout', all: true, r: 14 }),
+    S('N|Delivered. Big tip. I did not ask what was in the box.', 'U|ATM gave us four hundred. Small, but it is a start.', 'A|Nice car. Do not ask whose.', 'K|Good. Tomorrow we buy something real.'),
+  ], { money: 500 }),
+  m('m03', 1, 'Pahilo Banduk', 'lab', 'Buy the first guns — and use them right away.', [
+    T(nThapa, 'lab', ['thapa|Krish. Your father bought his first gun from my father. Now you?', 'K|Four pistols. And ammo.', 'thapa|Bhairav will hear about this before you reach the door, you know.', 'K|Good. Let them hear.'], { inside: false }),
+    S('thapa|…Hey. Too late. Look outside.', 'N|Ah. Bhairav heard.'),
+    F('lab', 'bhairav', 5, { text: 'Fight off the Bhairav ambush', label: 'Bhairav gunmen', radius: 14 }),
+    S('thapa|Hah! Not bad for beginners. From now on, my shop is open for Chaar Bhai.', 'K|Aim with right-click or LT. Shoot with left-click or RT. And never leave a brother behind.'),
+  ], { give: { pistol: 48 }, unlock: 'pistol' }),
+  m('m04', 1, 'Hafta Wapas', 'market', 'Take the market back, corner by corner.', [
+    S('K|Bhairav collects "hafta" — protection money — from four places. Tonight they collect nothing.'),
+    SPLIT({
+      krish: [F('market:1', 'bhairav', 3, { text: 'Clear the Bhairav collectors at Asan Tole' })],
+      aalok: [F('temple', 'bhairav', 3, { text: 'Clear the collectors at Bhairab Temple' })],
+      kushal: [GO('bar', { text: 'Sneak into the Midnight Tongba Bar' }), HOLD('bar', 'Steal Bhairav\'s collection ledger', 6, { prop: 'laptop' })],
+      niraj: [CHASE('buspark', 'fuel', { vtype: 'bike', color: '#7a1a1a', text: 'Stop the Bhairav money courier (ram or shoot his bike)', hp: 60 })],
+    }),
+    GO('teashop', { text: 'Regroup at Didi ko Chiya Pasal', all: true, r: 14 }),
+    S('U|The ledger says Bhairav keeps everything at the old Pashmina factory.', 'K|Then that is where we finish this.'),
   ]),
-  m('m03', 1, 'Lab Night', 'lab', 'Introduce forensic analysis and Kushal\'s lab.', [
-    GO('lab', { inside: true, text: 'Enter the Forensic Laboratory', time: 19 * 60 }),
-    LAB('ev_footprint', { q: 'Match the dust in the boot print against the reference samples.' }),
-    { t: 'scene', lines: [L('U|Cement mixed with textile dye. You only find this combination in the Industrial District.'), L('N|Delivery for the hardest-working man in Deurali! Buff momo, extra achar.'), L('U|Niraj, this is a laboratory. Food is contamination.'), L('N|Then I will contaminate my own stomach. More for me.'), L('K|Industrial District. Warehouses, factories, workshops…'), L('N|Half my deliveries go there. Rough area at night, dai. Leave it to the police.')], set: { clue_niraj_warn: true } },
-    { t: 'scene', lines: [L('U|Report filed. Aalok gets it tomorrow.')] },
-  ], { post: 'ev_dust_report' }),
-  m('m04', 1, "Diyo's Lantern", 'home_krish', 'Krish\'s secret life as the vigilante Diyo.', [
-    GO('home_krish', { inside: true, text: 'Go home', role: 'krish' }),
-    Sx({ time: 22 * 60 }, 'K|Officially, Krish Sapkota translates manuals. Unofficially…', 'K|…Diyo lights a lamp where the police cannot see. No violence. Just the truth, left on their doorstep.', 'K|The dust leads to the Industrial District. Let us look.'),
-    O('cargo', 10, { role: 'krish', text: 'Watch Trishul Cargo from the shadows', r: 30 }),
-    P('cargo', 'the night truck', { role: 'krish', ev: 'ev_truck_photo', r: 30 }),
-    GO('police', { role: 'krish', text: 'Leave the envelope at Police HQ — unseen', r: 5 }),
-    { t: 'scene', lines: [L('K|Envelope on the step. A small paper lamp drawn on the front. Goodnight, Inspector.')], set: { diyo_m4: true } },
+  m('m05', 1, 'Bhairav ko Adda', 'teashop', 'Raid the Bhairav Gang\'s den and end them.', [
+    AMB('factory', 'street', 2, { text: 'Drive to the Old Pashmina Factory with the crew' }),
+    F('factory', 'bhairav', 4, { waves: [4, 5], boss: 'Bhairav Lama', text: 'Storm the factory', label: 'Bhairav Gang', radius: 12 }),
+    S('K|It is over, Bhairav. The market is ours now.', 'A|Police will be here soon. Somebody heard all that.'),
+    ESC(1),
+    S('N|Galli No. 7 belongs to Chaar Bhai!', 'K|Asan Tole pays us now. And we protect it. That is the deal.'),
+  ], { turf: 'market', unlock: 'lathi' }),
+  m('m06', 1, 'Naya Naam', 'home_krish', 'Build the gang: a garage, a mechanic, a name on the walls.', [
+    SPLIT({
+      krish: [T(nDidi, 'teashop', ['didi|So now you are the big don of Galli No. 7, Krish babu?', 'K|Just your neighbour, Didi. If anyone troubles you, you tell me first.', 'didi|Hmph. Then your chiya is free. Forever.'])],
+      aalok: [HOLD('buspark', 'Spray the Chaar Bhai tag', 4, { prop: 'box' }), HOLD('square', 'Spray the Chaar Bhai tag', 4, { prop: 'box' })],
+      kushal: [HOLD('home_krish', 'Set up cameras at the hideout', 7, { prop: 'laptop' })],
+      niraj: [T(nMech, 'workshop', ['mech|Niraj! You still owe me for that bike.', 'N|Better offer: work for us. Steady money.', 'mech|…Fine. But I get the good tools.']), STEAL('motors', 'workshop', 'van', { color: '#2b2f36', text: 'Steal a van for the crew from Ringroad Motors', label: 'black van' })],
+    }),
+    S('N|Everyone is talking about Chaar Bhai, dai. Even the police.'),
   ]),
-  m('m05', 1, 'Anonymous Tip', 'police', 'Aalok\'s obsession with Diyo; connect the clues.', [
-    Sx({ time: 8 * 60 }, 'A|Again. A paper lamp. Diyo.', 'gita|Your ghost has good taste in evidence, Inspector.', 'A|My ghost is a criminal who thinks he is above the law. …But the photo is real.'),
-    B('What links the missing clerk to Trishul Cargo?', ['ev_truck_photo', 'ev_dust_report', 'ev_guard_statement', 'ev_ledger_page'], ['ev_truck_photo', 'ev_dust_report'], 'The dust came from somewhere specific. Who was there that night?'),
-    S('A|Cement and dye dust — and a cargo truck loading "textiles" at midnight in the same district.', 'K|You will need a warrant.', 'A|I will need a reason to stop thinking about Diyo. The warrant is easier.'),
+  m('m07', 1, 'Pahilo Robbery', 'workshop', 'Rob the jewellery counter at Sagarmatha Mall.', [
+    S('K|Mall jewellery counter. In, grab, out. Nobody gets hurt.', 'U|The alarm goes off after about ten seconds. I can slow it.', 'N|And I will have the van running.'),
+    AMB('mall', 'baagh', 2, { text: 'Drive to Sagarmatha Mall' }),
+    HOLD('mall', 'Empty the jewellery counter', 7, { prop: 'cash', alarm: { wanted: 2, faction: 'guard', n: 3, text: 'Alarm! Guards incoming!' }, alarmAt: 0.4 }),
+    LOOT('mall', 3, 1500, { label: 'Grab the jewellery bags', spread: 4 }),
+    ESC(2),
+    DR('workshop', { text: 'Take the loot to the Chop Shop', clean: true }),
+    S('N|Smooth like butter!', 'K|Fifteen hundred. Next time, more.'),
+  ], { money: 800 }),
+  m('m08', 1, 'Police ko Nazar', 'home_krish', 'The police start looking at Chaar Bhai. Cover the tracks.', [
+    S('A|Inspector Khadka is asking about the mall. He is good. Too good.', 'K|Then we make him look somewhere else.'),
+    SPLIT({
+      krish: [TAIL(nCopKhadka, 'police', 'park', { text: 'Follow Inspector Khadka without being seen' })],
+      aalok: [T(nKale, 'police', ['kale|Aalok sir… I mean, Aalok. What do you need?', 'A|Tell Khadka you saw Bhairav\'s leftovers at the mall. Nothing about us.', 'kale|For a price.', 'A|Always for a price.'])],
+      kushal: [GO('news', { text: 'Get into the Mahanagar TV Station' }), HOLD('news', 'Delete the mall CCTV copy', 8, { prop: 'laptop', alarm: { faction: 'guard', n: 2, text: 'A guard spotted you!' }, alarmAt: 0.5 })],
+      niraj: [DR('workshop', { text: 'Repaint the van at the Chop Shop', onFoot: false }), HOLD('workshop', 'Repaint the van', 6, { prop: 'box' })],
+    }),
+    S('N|Khadka went to the park and sat there feeding pigeons for an hour. He has nothing.'),
   ]),
-  m('m06', 1, 'Warehouse Raid', 'cargo', 'First major connected case: rescue Suman.', [
-    D('cargo', { text: 'Drive to Trishul Cargo with the team' }),
-    GO('cargo', { inside: true, text: 'Enter the warehouse', time: 21 * 60 }),
-    C('cargo', ['ev_suman_id', 'ev_burnt_receipt'], { hidden: true, spread: 9, text: 'Search the warehouse' }),
-    T(nSuman, 'cargo:office', ['suman|P-please… they locked me in here two days.', 'A|You are safe now. Who did this?', 'suman|I found the second set of accounts. A man came — I never saw his face. He laughed the whole time.', 'suman|A van… the driver just left, out the back!'], { inside: true }),
-    CHASE('cargo', 'fuel', { vtype: 'van', color: '#e8e8e0', text: 'Chase the van!' }),
-    S('A|Out of the van. Hands where I can see them.', 'bikash|I just drive! I drive for Saahu, that is all, I swear!', 'N|(on the phone) Everyone okay? I heard sirens on the ring road.', 'K|We are fine. How did you hear about it so fast?', 'N|Dai, I hear everything. Delivery boys are the real police.'),
+  m('m09', 1, 'Kaalo Baagh ko Chetawani', 'teashop', 'The Kaalo Baagh gang notices — and attacks.', [
+    Sx({ time: 21 * 60 }, 'didi|Babu… those black jackets came again. Not Bhairav. Worse.', 'K|Kaalo Baagh. Sher Bahadur\'s people.', 'N|They are coming. Lots of them!'),
+    DEF('teashop', 60, 'baagh', { text: 'Protect Didi\'s tea shop', n: 3, every: 10, r: 22 }),
+    S('A|They tested us. Next time they will not test.', 'K|Next time we go to them.'),
   ]),
-  // ───────────── CHAPTER 2 — FIRST CONNECTED CASES ─────────────
-  m('m07', 2, 'Saahu', 'police', 'The name "Saahu" enters the story.', [
-    T(nBikash, 'police', ['A|Who is Saahu?', 'bikash|Nobody sees Saahu. Messages come. Money comes. You do the job.', 'A|And if you do not?', 'bikash|Then your hisab is not barabar, sir. Your accounts are not settled.'], { role: 'aalok' }),
-    CH('How should Aalok handle Bikash?', [{ t: 'Press him hard — he knows more.', set: { bikash_pressed: true } }, { t: 'Offer protection for information.', set: { bikash_deal: true } }], { role: 'aalok' }),
-    { t: 'scene', lines: [L('A|"Hisab barabar". The thugs say it like a password.'), L('K|Niraj says it all the time.'), L('A|So does half of Deurali. It is an old saying, Krish.'), L('K|…Right. Of course.')] },
+  m('m10', 1, 'Galli ko Raja', 'teashop', 'Hit back: take out Chhepe, Kaalo Baagh\'s lieutenant.', [
+    S('U|Chhepe runs Baagh\'s business at the bus park. Collects every evening.', 'K|Then this evening he collects us.'),
+    AMB('buspark', 'baagh', 2, { text: 'Drive to the Central Bus Park' }),
+    K('buspark', 'Chhepe', 'baagh', { guards: 4, flee: 'sedan', bossWeapon: 'smg', text: 'Take out Chhepe' }),
+    ESC(2),
+    S('K|The bus park is ours. Chapter one, done.', 'N|Chaar Bhai — the kings of the galli!', 'A|Kings of a galli. Sher Bahadur rules a whole district.', 'K|Then we take the district.'),
+  ], { turf: 'buspark', money: 1200 }),
+
+  // ───────────── CHAPTER 2 — TURF WAR ─────────────
+  m('m11', 2, 'Teen Thau', 'home_krish', 'Hit Kaalo Baagh at four places at once.', [
+    S('K|Sher Bahadur has eyes everywhere. So we hit everywhere — at the same time.'),
+    SPLIT({
+      krish: [F('temple', 'baagh', 4, { text: 'Take the Baagh corner at the temple' })],
+      aalok: [F('square', 'baagh', 4, { text: 'Take the Baagh corner at Durbar Chowk' })],
+      kushal: [HOLD('cargo', 'Plant a charge on the Baagh weapons crate', 7, { prop: 'bomb', alarm: { faction: 'baagh', n: 3 }, alarmAt: 0.6 })],
+      niraj: [DES('fuel', 'bike', 3, { text: 'Destroy the Baagh bikes at the fuel depot', label: 'Baagh bikes' })],
+    }),
+    S('N|Sher Bahadur is on the phone screaming at everyone. Good sign.'),
+  ], { turf: 'temple' }),
+  m('m12', 2, 'Hathiyar ko Truck', 'home_krish', 'Hijack a Kaalo Baagh weapons truck.', [
+    S('A|A Baagh truck full of guns leaves the fuel depot tonight.', 'K|Stop it, empty it, keep it.'),
+    CHASE('fuel', 'motors', { vtype: 'truck', color: '#3a3a3a', text: 'Stop the weapons truck', hp: 140 }),
+    F('motors:1', 'baagh', 5, { text: 'Fight the truck escort' }),
+    LOOT('motors:1', 4, 600, { label: 'Take the gun crates', prop: 'box' }),
+    S('U|SMGs. Real ones.', 'K|Now it is a war.'),
+  ], { unlock: 'smg', give: { smg: 90 } }),
+  m('m13', 2, 'Sutra', 'teashop', 'Find out where Sher Bahadur keeps his money.', [
+    SPLIT({
+      krish: [T(nKale, 'park', ['kale|Sher keeps cash at Club Neon. Upstairs safe.', 'K|Guards?', 'kale|Many. And Rojina, the bartender, hates him.'])],
+      aalok: [T(nRojina, 'club', ['rojina|You are the Chaar Bhai boys? Sher owes me three months of pay.', 'A|Help us and you get six.', 'rojina|Back door is open after midnight.'])],
+      kushal: [HOLD('club', 'Clone the club\'s alarm signal', 6, { prop: 'laptop' })],
+      niraj: [F('village', 'baagh', 3, { text: 'Rescue Kale\'s brother from Baagh thugs at the village' })],
+    }),
+    GO('teashop', { text: 'Regroup at the tea shop', all: true, r: 16 }),
   ]),
-  m('m08', 2, 'The Ledger Page', 'lab', 'Decode the torn ledger page.', [
-    GO('lab', { inside: true }),
-    LAB('ev_ledger_page', { q: 'Compare the ink of the margin note with the ink of the accounts.' }),
-    { t: 'scene', lines: [L('U|Same pen, same hand. The "H.B." appears beside every big amount.'), L('N|H.B. — Happy Birthday? Someone is very generous.'), L('U|Or someone is signing off on payments.'), L('K|Initials. A person — or a phrase.')], set: { got_hb: true } },
-    { t: 'scene', lines: [L('U|Logging it as "ev_hb_code". Do not touch my centrifuge, Niraj.')] },
-  ], { post: 'ev_hb_code' }),
-  m('m09', 2, 'Market Whispers', 'market', 'Niraj\'s social network; tail the pickup man.', [
-    T(nShop, 'market', ['N|Hari Kaka! Your best customer has arrived.', 'shop|My worst customer. What do you want, Niraj?', 'N|Rumours. Who picks up envelopes at the temple?', 'shop|A man in a grey cap. Every Thursday. Today is Thursday.'], { role: 'niraj' }),
-    TAIL(nPickup, 'market', 'temple', { text: 'Tail the man in the grey cap to the temple' }),
-    O('temple', 6, { text: 'Watch the drop at the temple', r: 25 }),
-    P('temple', 'the pickup', { ev: 'ev_pickup_photo', r: 30 }),
+  m('m14', 2, 'Club Neon', 'teashop', 'Rob Sher Bahadur\'s club safe.', [
+    Sx({ time: 0 }, 'K|Midnight. Rojina left the back door open.'),
+    AMB('club', 'baagh', 2, { text: 'Drive to Club Neon' }),
+    GO('club', { text: 'Go into the club', inside: true, r: 8 }),
+    HOLD('club', 'Crack Sher\'s safe', 10, { inside: true, prop: 'safe', alarm: { faction: 'baagh', n: 5, text: 'Sher\'s men! Fight!' }, alarmAt: 0.5 }),
+    F('club', 'baagh', 4, { text: 'Fight your way out', inside: false }),
+    ESC(2),
+    DR('home_krish', { text: 'Bring the money to the hideout', clean: true }),
+  ], { money: 3000 }),
+  m('m15', 2, 'Badla', 'home_krish', 'Kaalo Baagh strikes back at everyone\'s home at once.', [
+    S('N|Dai! There are black jackets outside my flat!', 'U|Mine too!', 'A|Mine as well. They planned this.', 'K|Everyone defend your own place. Then we meet.'),
+    SPLIT({
+      krish: [DEF('home_krish', 40, 'baagh', { text: 'Defend the hideout', n: 2, every: 9, max: 4 })],
+      aalok: [DEF('home_aalok', 40, 'baagh', { text: 'Defend your flat', n: 2, every: 9, max: 4 })],
+      kushal: [DEF('home_kushal', 40, 'baagh', { text: 'Defend your den', n: 2, every: 9, max: 4 })],
+      niraj: [DEF('home_niraj', 40, 'baagh', { text: 'Defend your garage flat', n: 2, every: 9, max: 4 })],
+    }),
+    S('N|Everyone alive? Good. Sher made his last mistake.'),
   ]),
-  m('m10', 2, 'Temple Drop', 'temple', 'Find the drop box; first physical clue toward Niraj.', [
-    C('temple', ['ev_green_thread', 'ev_note_hisab'], { hidden: true, spread: 7, text: 'Search around the temple' }),
-    { t: 'scene', lines: [L('K|Green thread. Hoodie cotton.'), L('N|Ha! Half the valley wears green, dai. I own six of them.'), L('U|And a note. "Hisab barabar."'), L('N|See? Even the criminals steal my lines. I should charge royalty.'), L('K|(He laughed first. A half-second before anyone else.)')], set: { clue_thread: true } },
+  m('m16', 2, 'Highway Dakaiti', 'workshop', 'Rob a cash van on the highway.', [
+    S('U|A cash van drives from the bank to the dhaba every Friday. Armoured but slow.', 'N|Slow is my favourite speed to chase.'),
+    CHASE('bank', 'dhaba', { vtype: 'van', color: '#c8c8c0', text: 'Stop the cash van', hp: 160 }),
+    F('dhaba:1', 'guard', 3, { text: 'Deal with the guards', radius: 8 }),
+    LOOT('dhaba:1', 4, 4000, { label: 'Grab the cash bags', prop: 'bag' }),
+    ESC(3),
+  ], { money: 1500 }),
+  m('m17', 2, 'Paisa Dhune', 'home_krish', 'Launder the money so the police can\'t follow it.', [
+    SPLIT({
+      krish: [AMB('dhaba', 'baagh', 2, { text: 'Drive the cash to the Highway Dhaba' }), T(nSmug, 'dhaba', ['smug|Clean money for dirty money, ten percent.', 'K|Five.', 'smug|…Seven. Final.'])],
+      aalok: [T(nDhakal, 'police', ['dhakal|Aalok Shah. The honest constable. Now a gangster.', 'A|You were always one, SP sahib. I just caught up.', 'dhakal|Envelope on my desk every month and I see nothing.'])],
+      kushal: [HOLD('bank', 'Hack the bank records', 8, { prop: 'laptop' })],
+      niraj: [T(nHari, 'mall', ['hari|A shop in the mall, in my name? For Chaar Bhai, anything.', 'N|Clean business, Kaka. Momo shop.'])],
+    }),
+  ], { money: 2000 }),
+  m('m18', 2, 'Baagh ko Ghar', 'home_krish', 'Assault Kaalo Baagh\'s warehouse at the docks.', [
+    AMB('cargo', 'baagh', 2, { text: 'Drive to Trishul Cargo Docks' }),
+    F('cargo', 'baagh', 5, { waves: [5, 6], text: 'Take the docks', label: 'Kaalo Baagh', radius: 16 }),
+    DES('cargo:1', 'truck', 2, { text: 'Destroy Baagh\'s supply trucks', label: 'trucks' }),
+    ESC(2),
+  ], { turf: 'cargo' }),
+  m('m19', 2, 'Sher ko Jaal', 'teashop', 'Set the trap for Sher Bahadur.', [
+    SPLIT({
+      krish: [GO('bridge', { text: 'Scout the Kaligandaki Bridge' }), F('bridge', 'baagh', 3, { text: 'Clear Sher\'s lookouts at the bridge' })],
+      aalok: [STEAL('club', 'workshop', 'suv', { color: '#101010', text: 'Steal Sher\'s black SUV', label: 'black SUV', guards: 2 })],
+      kushal: [HOLD('hotel', 'Plant a tracker in Sher\'s hotel room', 6, { prop: 'laptop' })],
+      niraj: [TAIL(nRunner, 'club', 'square', { text: 'Follow Sher\'s runner' })],
+    }),
+    S('U|Tracker is live. Sher thinks he is meeting Bhairav\'s old boys at the club.', 'K|He will meet us instead.'),
   ]),
-  m('m11', 2, 'Hotel Himshikhar', 'hotel', 'Follow the money to the hotel.', [
-    D('hotel'),
-    T(nSunita, 'hotel', ['A|Inspector Shah. Who books rooms and pays in bank-banded cash?', 'sunita|Only one guest, sir. Room 307. "H. Bahadur". Thursdays only.', 'A|What does he look like?', 'sunita|Never the same person. Different men collect the key.'], { role: 'aalok' }),
-    C('hotel', ['ev_room_key'], { text: 'Take the spare key card from reception', spread: 2 }),
-    O('hotel', 8, { inside: true, text: 'Watch the lobby', r: 14, time: 20 * 60 }),
+  m('m20', 2, 'Sher Bahadur', 'teashop', 'End Kaalo Baagh: take out Sher Bahadur.', [
+    AMB('club', 'baagh', 2, { text: 'Drive to Club Neon' }),
+    F('club:1', 'baagh', 5, { text: 'Break through Sher\'s guards' }),
+    K('club', 'Sher Bahadur', 'baagh', { guards: 3, flee: 'sports', bossWeapon: 'shotgun', hp: 160, text: 'Take out Sher Bahadur' }),
+    ESC(3),
+    S('K|Kaalo Baagh is finished. The east side is ours.', 'A|Now the big players will notice us. The police chief. The bankers.', 'N|Good. I want to meet a banker. Up close. With a bag.'),
+  ], { turf: 'club', unlock: 'shotgun', give: { shotgun: 24 }, money: 4000 }),
+
+  // ───────────── CHAPTER 3 — BANK KO SAPANA ─────────────
+  m('m21', 3, 'SP Dhakal', 'police', 'The police chief wants his share.', [
+    T(nDhakal, 'police', ['dhakal|Chaar Bhai. You cleaned out Bhairav and Baagh. Impressive.', 'K|What do you want, SP sahib?', 'dhakal|Thirty percent. Of everything. Or my boys start shooting.', 'K|We will think about it.', 'dhakal|Think fast. Here is a little reminder.'], { inside: false }),
+    ESC(2, { text: 'Lose Dhakal\'s "reminder"' }),
+    S('A|He sent his own patrols after us. On his own word.', 'K|Then he needs to be on our leash. Not the other way round.'),
   ]),
-  m('m12', 2, 'Room 307', 'hotel', 'The room tells the story; a courier flees.', [
-    GO('hotel', { inside: true, text: 'Enter the hotel' }),
-    C('hotel', ['ev_cargo_manifest', 'ev_cash_band'], { hidden: true, spread: 6, text: 'Search Room 307' }),
-    S('U|Bank cash band, dated the day Suman vanished.', 'A|And a manifest. "Textiles" every Thursday. Double weight.', 'K|Someone outside. A bike — he saw us!'),
-    CHASE('hotel', 'buspark', { vtype: 'bike', color: '#1a1a1a', text: 'Chase the motorbike courier' }),
-    S('A|He dumped the bike and ran into the bus park crowd.', 'K|The bike has a patched sport tyre. Remember that.'),
+  m('m22', 3, 'Heist Prep: Naksa', 'home_krish', 'Plan the Rastriya Bank heist.', [
+    S('U|Rastriya Bank. Vault in the basement. Thirty crore on a Friday.', 'K|Then we prepare like it is a wedding.'),
+    SPLIT({
+      krish: [T(nBanker, 'hotel', ['banker|Who— what do you want?', 'K|The vault plans, Manager-ji. And your silence.', 'banker|In… in my briefcase. Take it!']), LOOT('hotel', 1, 0, { label: 'Take the vault blueprints', prop: 'bag', text: 'Grab the blueprints' })],
+      aalok: [LOOT('mall', 3, 0, { label: 'Take a guard uniform', prop: 'bag', text: 'Steal security uniforms at the mall' })],
+      kushal: [T(nMech, 'workshop', ['mech|A thermal drill? You want to drill a mountain?', 'U|A vault. Same thing.']), HOLD('workshop', 'Build the thermal drill', 8, { prop: 'box' })],
+      niraj: [STEAL('motors', 'home_krish', 'sports', { color: '#1a1a1a', text: 'Steal a fast getaway car', label: 'black sports car' })],
+    }),
   ]),
-  // ───────────── CHAPTER 3 — EXPANDING INVESTIGATIONS ─────────────
-  m('m13', 3, 'Night at Club Neon', 'club', 'Undercover at the club.', [
-    Sx({ time: 23 * 60 }, 'N|Club Neon! You owe me this, dai. A night out for once.', 'K|We are working, Niraj.', 'N|You are working. I am dancing.'),
-    GO('club', { inside: true, text: 'Enter Club Neon' }),
-    T(nRojina, 'club:bar', ['rojina|Niraj-ji! Back again? Your usual?', 'N|Haha — she says that to everyone. First time here!', 'rojina|…Sure. First time.', 'K|(Rojina looked at him for a long second.)'], { set: { clue_club: true } }),
-    O('club', 8, { inside: true, text: 'Watch the VIP corner', r: 14 }),
+  m('m23', 3, 'Heist Prep: Hathiyar', 'home_krish', 'Rifles, a van and a way in.', [
+    SPLIT({
+      krish: [F('factory', 'street', 5, { text: 'Clear the factory squatters for the new safehouse' })],
+      aalok: [STEAL('police', 'home_krish', 'van', { color: '#e8e8e8', text: 'Steal an armoured police van', label: 'police van', guards: 2, faction: 'police' })],
+      kushal: [HOLD('news', 'Plant a power-cut virus at the TV station', 8, { prop: 'laptop' })],
+      niraj: [T(nSmug, 'dhaba', ['smug|Rifles. Thirty. Military grade.', 'N|Put it on Krish dai\'s tab.']), LOOT('dhaba', 3, 0, { label: 'Load the rifle crates', prop: 'box' })],
+    }),
+    S('K|Everything is ready. Tomorrow, the bank.'),
+  ], { unlock: 'rifle', give: { rifle: 90 } }),
+  m('m24', 3, 'Rastriya Bank Heist', 'home_krish', 'The big one: rob the Rastriya Bank vault.', [
+    Sx({ time: 10 * 60 }, 'K|Masks on. Nobody shoots a civilian. Kushal drills, we hold the floor, Niraj drives.', 'N|I was born for this.'),
+    AMB('bank', 'police', 2, { text: 'Drive to Rastriya Bank' }),
+    HOLD('bank', 'Drill the vault (stay close!)', 14, { prop: 'safe', alarm: { wanted: 3, faction: 'guard', n: 4, text: 'Silent alarm tripped! Police on the way!' }, alarmAt: 0.25 }),
+    LOOT('bank', 6, 12000, { label: 'Fill the bags', prop: 'bag', spread: 5 }),
+    F('bank:1', 'swat', 4, { waves: [4, 5], text: 'Fight off the armed police', label: 'armed police' }),
+    ESC(4, { text: 'Escape the city-wide manhunt' }),
+    DR('farm', { text: 'Hide the money at Basnet Farm', clean: true }),
+    S('U|Twelve thousand on us, crores in the bags. I need to sit down.', 'K|Chaar Bhai just robbed the biggest bank in Mahanagar.'),
+  ], { money: 6000 }),
+  m('m25', 3, 'Bhaagnu', 'farm', 'After the heist: everybody covers a different track.', [
+    SPLIT({
+      krish: [AMB('cabin', 'police', 2, { text: 'Drive the money up to the hills' }), HOLD('cabin', 'Hide the money', 5, { prop: 'bag' })],
+      aalok: [T(nKale, 'police', ['kale|The police think it was a foreign crew. Your rumour worked.', 'A|Keep it that way.'])],
+      kushal: [HOLD('news', 'Wipe the city cameras', 8, { prop: 'laptop', alarm: { faction: 'guard', n: 2 }, alarmAt: 0.5 })],
+      niraj: [DES('bridge', 'sports', 1, { text: 'Burn the getaway car under the bridge', label: 'getaway car' })],
+    }),
   ]),
-  m('m14', 3, 'The Bartender', 'club', 'A witness who knows more.', [
-    T(nRojina, 'club:bar', ['K|The tab under "N." — who is it?', 'rojina|A regular. Pays cash every Thursday. Same day the cargo trucks run.', 'K|What does he look like?', 'rojina|Funny guy. Everyone likes him. That is all I am saying.'], { role: 'krish' }),
-    C('club', ['ev_club_tab'], { inside: true, spread: 3, text: 'Take the bar tab' }),
-    B('Which evidence ties Thursdays together?', ['ev_club_tab', 'ev_cargo_manifest', 'ev_footprint', 'ev_room_key'], ['ev_club_tab', 'ev_cargo_manifest'], 'Look for the same day of the week.'),
+  m('m26', 3, 'Casino Raat', 'home_krish', 'Rob the Royal Casino\'s vault.', [
+    Sx({ time: 22 * 60 }, 'K|Royal Casino. Owned by somebody called Seth Jagat. Nobody knows his face.', 'A|Everybody knows his money though.'),
+    AMB('hotel', 'police', 2, { text: 'Drive to the Royal Casino Hotel' }),
+    GO('hotel', { inside: true, text: 'Go into the casino', r: 8 }),
+    HOLD('hotel', 'Crack the casino vault', 10, { inside: true, prop: 'safe', alarm: { faction: 'seth', n: 5, text: 'Syndicate guards!' }, alarmAt: 0.4 }),
+    LOOT('hotel', 4, 5000, { inside: true, label: 'Grab the chips and cash', prop: 'cash' }),
+    F('hotel', 'seth', 4, { text: 'Shoot your way out' }),
+    ESC(3),
+  ], { money: 3000 }),
+  m('m27', 3, 'Syndicate ko Sandesh', 'teashop', 'Seth Jagat\'s Syndicate answers — everywhere.', [
+    SPLIT({
+      krish: [DEF('market', 45, 'seth', { text: 'Defend Asan Tole market', n: 2, every: 9, max: 5 })],
+      aalok: [DEF('teashop', 45, 'seth', { text: 'Defend Didi\'s tea shop', n: 2, every: 9, max: 5 })],
+      kushal: [F('buspark', 'seth', 5, { text: 'Push the Syndicate out of the bus park' })],
+      niraj: [CHASE('square', 'hospital', { vtype: 'suv', color: '#101010', text: 'Chase down the Syndicate car', hp: 110 })],
+    }),
+    S('N|They wore suits, dai. Suits! Who robs a market in a suit?', 'N|Seth Jagat\'s men do.'),
   ]),
-  m('m15', 3, 'Evidence Run', 'police', 'Niraj volunteers to transport evidence.', [
-    S('A|I need the green thread at the lab tonight. Our van is broken.', 'N|My bike is faster than any van. Give it. Twenty minutes.', 'A|Chain of custody, Niraj—', 'N|I am a citizen helping the police. Put it in your report.'),
-    D('lab', { role: 'niraj', time: 150, text: 'Deliver the evidence bag to the lab (2:30)' }),
-    { t: 'scene', lines: [L('U|Niraj. The seal is cut.'), L('N|Cut? There was a pothole near the bus park — it bounced. Maybe it tore?'), L('U|Tears are jagged. This is clean.'), L('N|Then it was like that before! Ask Aalok\'s office.')], set: { clue_seal: true } },
-  ], { post: 'ev_seal_bag' }),
-  m('m16', 3, 'Broken Seal', 'lab', 'Kushal examines the tampering.', [
-    LAB('ev_seal_bag', { q: 'Compare the cut edge against known tools.' }),
-    S('U|Thin blade. A box cutter. And the thread inside… it is a different shade of green than the one I logged.', 'K|Someone swapped it.', 'U|Someone in the chain. Police office, lab staff… or the courier.', 'A|Prakash signed for it at the lab door. Start there.'),
+  m('m28', 3, 'Armoured Convoy', 'home_krish', 'Hit Seth\'s armoured convoy.', [
+    DES('fuel', 'suv', 2, { text: 'Destroy the convoy escorts', guards: 4, faction: 'seth', label: 'escort SUVs' }),
+    STEAL('fuel:1', 'farm', 'van', { color: '#4a4a52', text: 'Steal the armoured van', label: 'armoured van' }),
+  ], { money: 4000 }),
+  m('m29', 3, 'Dhakal ko Daag', 'home_krish', 'Collect dirt on SP Dhakal.', [
+    SPLIT({
+      krish: [HOLD('hotel', 'Record Dhakal\'s meeting with Seth\'s men', 8, { prop: 'laptop' })],
+      aalok: [HOLD('police', 'Steal Dhakal\'s private file', 7, { prop: 'box', alarm: { faction: 'police', n: 3, text: 'Officers! Get out!' }, alarmAt: 0.6 }), ESC(1)],
+      kushal: [HOLD('news', 'Hack Dhakal\'s phone', 7, { prop: 'laptop' })],
+      niraj: [TAIL(nKale, 'police', 'bar', { text: 'Follow Dhakal\'s bag-man' })],
+    }),
+    S('U|Dhakal works for Seth Jagat. And Seth… works for someone even higher.', 'K|Higher than Seth?', 'U|The money ends at Nagar Bhawan. The President\'s office.'),
   ]),
-  m('m17', 3, 'Prakash', 'teashop', 'A wrongly suspected lab tech.', [
-    T(nPrakash, 'teashop', ['A|You signed for the bag at 10:12.', 'prakash|I signed — but it was already sealed! Niraj-dai gave it to me with a smile and left.', 'A|Did you open it?', 'prakash|Never. Sir, I have worked with Kushal-sir for six years.'], { role: 'aalok' }),
-    CH('Does Aalok believe Prakash?', [{ t: 'Believe him.', set: { believe_prakash: true } }, { t: 'Suspend him pending review.', set: { suspend_prakash: true } }], { role: 'aalok' }),
+  m('m30', 3, 'Dhakal ko Anta', 'teashop', 'Dhakal betrays the crew. End him.', [
+    S('A|Dhakal found out. He is coming with everything he has.'),
+    DEF('teashop', 50, 'police', { text: 'Survive Dhakal\'s raid', n: 3, every: 9, max: 6 }),
+    K('farm', 'SP Dhakal', 'police', { guards: 4, flee: 'police', bossWeapon: 'smg', hp: 150, text: 'Take out SP Dhakal at the farm' }),
+    ESC(3),
+    S('K|No more crooked chief. The police are leaderless.', 'A|For now. The President will send someone worse.'),
+  ], { money: 3000 }),
+
+  // ───────────── CHAPTER 4 — SETH KO SAMRAJYA ─────────────
+  m('m31', 4, 'Chaar Disha', 'home_krish', 'Hit Seth Jagat\'s four business fronts at once.', [
+    SPLIT({
+      krish: [F('hotel', 'seth', 5, { text: 'Take the Royal Casino Hotel' })],
+      aalok: [F('mall', 'seth', 5, { text: 'Take Seth\'s shops at the mall' })],
+      kushal: [HOLD('cargo', 'Plant charges on Seth\'s shipping office', 8, { prop: 'bomb', alarm: { faction: 'seth', n: 3 }, alarmAt: 0.5 })],
+      niraj: [DES('fuel', 'truck', 2, { text: 'Blow up Seth\'s fuel tankers', label: 'tankers' })],
+    }),
+  ], { turf: ['hotel', 'mall'] }),
+  m('m32', 4, 'Seth ko Bhanja', 'home_krish', 'Grab Seth\'s nephew and make Seth come out.', [
+    AMB('club', 'seth', 2, { text: 'Drive to Club Neon' }),
+    F('club', 'seth', 5, { text: 'Take out the nephew\'s bodyguards' }),
+    T(nBikash, 'club', ['bikash|Wait, wait! I am just the nephew\'s friend! Bikash!', 'K|Then you are coming too.', 'bikash|I can help! I know Seth\'s places!'], { keep: true }),
+    ESC(2),
+    DR('farm', { text: 'Bring them to Basnet Farm', clean: true }),
   ]),
-  m('m18', 3, "Krish's Double Life", 'home_krish', 'The cost of secrets.', [
-    GO('home_krish', { inside: true, role: 'krish', time: 21 * 60 }),
-    S('A|Krish. You were not answering. You look tired.', 'K|Deadline. Japanese machine manuals.', 'A|At 2 AM? Neighbours say your light is off and your shoes are gone.', 'K|…I walk. Clears my head.'),
-    CH('What does Krish tell Aalok?', [{ t: 'Lie: "Just insomnia."', set: { lied_aalok: true } }, { t: 'Half-truth: "I have been looking into Suman\'s case on my own."', set: { half_truth: true } }], { role: 'krish' }),
-    SL('home_krish:bed', 7 * 60, { text: 'Sleep', label: 'Sleep until morning' }),
+  m('m33', 4, 'Media War', 'home_krish', 'Take over the TV station and tell the city the truth.', [
+    SPLIT({
+      krish: [F('news', 'seth', 5, { text: 'Clear Seth\'s men from the TV station' })],
+      aalok: [HOLD('news:1', 'Patch into the broadcast', 7, { prop: 'laptop' })],
+      kushal: [STEAL('news:2', 'home_krish', 'van', { color: '#e8e8e8', text: 'Steal the outside-broadcast van', label: 'TV van' })],
+      niraj: [LOOT('buspark', 4, 0, { label: 'Drop leaflets', prop: 'box', text: 'Drop the "Seth is a thief" leaflets' })],
+    }),
+    T(nJourno, 'news', ['journo|You are criminals. But what you showed tonight… it is all true.', 'K|Then print it, Sunita-ji.']),
   ]),
-  // ───────────── CHAPTER 4 — THE NETWORK ─────────────
-  m('m19', 4, 'Trishul Cargo Books', 'cargo', 'Paper trail to shell companies.', [
-    T(nHari, 'cargo', ['A|Your "textiles" weigh like bricks, Mr. Basnet.', 'hari|I just sign forms, Inspector! The owner is H. Bahadur. Nobody has met him.', 'K|Who gives the orders then?', 'hari|Bhim Malla, they say. But Bhim takes orders too. From… the young Saahu. "Saano Saahu."'], { role: 'aalok', inside: false }),
-    C('cargo', ['ev_shell_companies'], { inside: true, spread: 4, text: 'Search the cargo office' }),
-    S('U|Five companies, one address. A laundry for money.', 'K|Young Saahu. Not the old moneylender — someone new.'),
+  m('m34', 4, 'Kalo Dhan ko Godam', 'home_krish', 'Burn Seth\'s black-money warehouse.', [
+    AMB('factory', 'seth', 2, { text: 'Drive to the old factory' }),
+    F('factory', 'seth', 5, { waves: [5, 5], text: 'Take the warehouse' }),
+    HOLD('factory', 'Set the black money on fire', 6, { prop: 'bag' }),
+    ESC(3),
+  ], { money: 2000 }),
+  m('m35', 4, 'Gaddar', 'teashop', 'Bikash was a spy. Niraj is taken — everyone acts at once.', [
+    S('U|Niraj is not answering. His bike is at the bus park, but no Niraj.', 'K|Bikash. Bikash was Seth\'s man.', 'A|He took Niraj to the farm. Hurry!'),
+    SPLIT({
+      krish: [F('dhaba', 'seth', 5, { text: 'Beat the farm location out of Seth\'s men at the dhaba' })],
+      aalok: [T(nRojina, 'bar', ['rojina|Bikash drinks here. He said "the old barn, by the river".', 'A|Thank you, Rojina.'])],
+      kushal: [HOLD('hotel', 'Track Bikash\'s phone', 7, { prop: 'laptop' })],
+      niraj: [DEF('farm', 45, 'seth', { text: 'Break free and hold out in the barn!', n: 2, every: 10, max: 4, r: 30 })],
+    }),
   ]),
-  m('m20', 4, 'Highway Convoy', 'fuel', 'A night convoy on the ring road.', [
-    O('fuel', 10, { r: 30, text: 'Stake out the fuel station', time: 23 * 60 + 30 }),
-    P('fuel', 'the convoy', { ev: 'ev_convoy_photo', r: 30 }),
-    CHASE('fuel', 'motors', { vtype: 'truck', color: '#d88a2a', text: 'Follow the lead truck' }),
-    S('K|A motorcycle escort. Sport bike. Patched tyre again.', 'N|(on the phone) Dai, where are you? Midnight on the ring road? You will catch a cold.'),
+  m('m36', 4, 'Niraj lai Bachau', 'farm', 'Get Niraj out and get away.', [
+    F('farm', 'seth', 5, { waves: [5, 5], text: 'Clear the farm', boss: 'Bikash' }),
+    S('N|Took you long enough, dai.', 'K|You are alive. That is all that matters.', 'N|And hungry. Very, very hungry.'),
+    ESC(3),
+    DR('home_krish', { text: 'Bring Niraj home', clean: true }),
   ]),
-  m('m21', 4, 'Mountain Handover', 'viewpoint', 'Into the hills.', [
-    D('viewpoint', { text: 'Drive up the mountain road to the viewpoint' }),
-    O('viewpoint', 8, { r: 25, text: 'Observe the handover' }),
-    C('viewpoint', ['ev_tire_tread'], { spread: 6, text: 'Take a cast of the tyre tracks' }),
-    S('U|A tread cast. Worn sport tyre, patched cut. Same as the courier bike.', 'K|Same bike, three places. Hotel, convoy, mountain.'),
+  m('m37', 4, 'Seth ko Paisa', 'home_krish', 'Drain Seth Jagat dry from four directions.', [
+    SPLIT({
+      krish: [HOLD('hotel', 'Empty Seth\'s private safe', 9, { prop: 'safe', alarm: { faction: 'seth', n: 4 }, alarmAt: 0.4 }), F('hotel', 'seth', 2, { text: 'Deal with the last guards' })],
+      aalok: [STEAL('motors', 'workshop', 'truck', { color: '#c8a030', text: 'Steal Seth\'s gold truck', label: 'gold truck', guards: 3, faction: 'seth' })],
+      kushal: [HOLD('bank', 'Transfer Seth\'s accounts', 10, { prop: 'laptop' })],
+      niraj: [DES('motors:2', 'sports', 3, { text: 'Wreck Seth\'s car collection', label: 'sports cars' })],
+    }),
+  ], { money: 8000 }),
+  m('m38', 4, 'Pahad ko Ambush', 'home_krish', 'Ambush Seth\'s convoy on the mountain road.', [
+    DR('viewpoint', { text: 'Get to the mountain road above the city' }),
+    DES('viewpoint', 'suv', 3, { guards: 5, faction: 'seth', text: 'Destroy Seth\'s convoy', label: 'convoy SUVs' }),
+    F('viewpoint', 'seth', 4, { text: 'Finish the survivors' }),
+  ], { unlock: 'sniper', give: { sniper: 20 } }),
+  m('m39', 4, 'Antim Chetawani', 'home_krish', 'The President\'s men send a warning. The crew prepares.', [
+    SPLIT({
+      krish: [T(nAide, 'hall', ['aide|The President is a patient man, Mr. Sapkota. Leave Seth alone and you may keep your little galli.', 'K|Tell the President the galli is getting bigger.'])],
+      aalok: [LOOT('police', 3, 0, { label: 'Take City Guard uniforms', prop: 'bag', text: 'Steal City Guard uniforms' })],
+      kushal: [HOLD('hotel', 'Copy the Nagar Bhawan access cards', 8, { prop: 'laptop' })],
+      niraj: [STEAL('hall:1', 'workshop', 'truck', { color: '#4a5a3a', text: 'Steal a City Guard truck', label: 'City Guard truck', guards: 3, faction: 'army' })],
+    }),
   ]),
-  m('m22', 4, 'The Cabin', 'cabin', 'A hideout in the forest.', [
-    GO('cabin', { inside: true, text: 'Enter the Hilltop Cabin' }),
-    C('cabin', ['ev_watch_receipt'], { hidden: true, inside: true, spread: 4, text: 'Search the cabin' }),
-    S('A|A jeweller\'s receipt. One gold watch, cash. Name torn off.', 'N|Gold watch? Rich criminals. Not like us poor delivery boys.', 'K|(Niraj tapped his own gold watch while he said it.)'),
+  m('m40', 4, 'Seth Jagat', 'home_krish', 'Take out Seth Jagat at his hill villa.', [
+    DR('cabin', { text: 'Drive up to Seth\'s hill villa' }),
+    F('cabin:1', 'seth', 5, { waves: [5, 4], text: 'Break through the villa guards' }),
+    K('cabin', 'Seth Jagat', 'seth', { guards: 3, flee: 'suv', bossWeapon: 'rifle', hp: 200, text: 'Take out Seth Jagat' }),
+    S('K|The Syndicate is gone. Their money, their hotels, their shops — ours.', 'A|One man is left above us.', 'U|The President. Rudra Pratap Kunwar.'),
+  ], { turf: ['hotel', 'factory'], money: 10000 }),
+
+  // ───────────── CHAPTER 5 — MAHANAGAR KO RAJA ─────────────
+  m('m41', 5, 'Rastrapati ko Sandesh', 'home_krish', 'President Kunwar declares war on Chaar Bhai.', [
+    S('N|Dai, the TV… the President is talking about us.', 'K|What does he say?', 'N|"Chaar Bhai are terrorists. The City Guard will end them by tomorrow."', 'A|He is sending the army into the streets.', 'K|Then the streets will fight back.'),
+    ESC(3, { text: 'Escape the City Guard sweep' }),
   ]),
-  m('m23', 4, 'Old Factory', 'factory', 'Where the money was stored.', [
-    GO('factory', { inside: true, text: 'Enter the abandoned factory', time: 18 * 60 }),
-    C('factory', ['ev_cash_boxes'], { inside: true, spread: 8, text: 'Search the factory floor' }),
-    S('K|Lookout! On a bike, heading for the river!'),
-    CHASE('factory', 'bridge', { vtype: 'bike', text: 'Chase the lookout to the river' }),
+  m('m42', 5, 'Sahar Bandh', 'home_krish', 'Prepare the whole city for the uprising.', [
+    SPLIT({
+      krish: [T(nKale, 'buspark', ['kale|Every gang left in the city wants in, Krish dai. They hate Kunwar more than they fear you.', 'K|Then tonight, everyone fights together.'])],
+      aalok: [T(nGuard, 'police', ['gcap|You want me to turn my men around? Against the President?', 'A|He has not paid you in four months, Captain.', 'gcap|…Half my company will stand down. Half.'])],
+      kushal: [HOLD('news', 'Hack the city traffic lights', 8, { prop: 'laptop', alarm: { faction: 'army', n: 3 }, alarmAt: 0.6 })],
+      niraj: [STEAL('motors', 'home_krish', 'suv', { color: '#20242a', text: 'Steal an armoured SUV', label: 'armoured SUV' })],
+    }),
   ]),
-  m('m24', 4, 'Bridge Meeting', 'bridge', 'A meeting under the bridge.', [
-    TEAM(
-      { t: 'photo', at: 'bridge', label: 'the meeting', ev: 'ev_bridge_photo', role: 'krish', r: 30 },
-      T(nElder, 'village', ['A|Ba, have you seen strangers at the bridge?', 'elder|Every Thursday, babu. A young man with a laugh like a bell. Gives sweets to the children.'], { role: 'aalok' }),
-      C('bridge', ['ev_river_sample'], { role: 'kushal', spread: 6 }),
-    ),
-    S('U|River soil — same cement-dye mix as the bank boot print.', 'A|Everything flows to this river. And to Thursday.', 'N|Thursdays I do momo night. You are all invited, as always.'),
+  m('m43', 5, 'Police HQ Kabja', 'home_krish', 'Capture the Police Headquarters.', [
+    AMB('police', 'army', 2, { text: 'Drive to the Police HQ' }),
+    F('police', 'swat', 5, { waves: [5, 5, 6], boss: 'Commander Thakuri', text: 'Capture the Police HQ', label: 'armed police' }),
+    S('A|I used to work in that building. Now we own it.'),
+  ], { turf: 'police', money: 5000 }),
+  m('m44', 5, 'Sanchar', 'home_krish', 'Cut the President\'s communications.', [
+    SPLIT({
+      krish: [F('news', 'army', 5, { text: 'Take the TV station from the City Guard' })],
+      aalok: [F('buspark', 'army', 5, { text: 'Hold the bus park against the City Guard' })],
+      kushal: [HOLD('hospital', 'Cut the city radio relay', 9, { prop: 'laptop', alarm: { faction: 'army', n: 3 }, alarmAt: 0.5 })],
+      niraj: [DES('fuel', 'truck', 3, { text: 'Destroy the City Guard fuel trucks', label: 'fuel trucks' })],
+    }),
+  ], { turf: 'news' }),
+  m('m45', 5, 'Sarkari Khajana', 'home_krish', 'Rob the City Treasury to pay for the war.', [
+    AMB('bank', 'army', 2, { text: 'Drive to the Treasury vault at Rastriya Bank' }),
+    HOLD('bank', 'Blow the treasury vault', 12, { prop: 'safe', alarm: { wanted: 4, faction: 'army', n: 5, text: 'City Guard incoming!' }, alarmAt: 0.3 }),
+    LOOT('bank', 6, 20000, { label: 'Take the treasury gold', prop: 'bag' }),
+    DEF('bank', 45, 'army', { text: 'Hold the bank until the gold is loaded', n: 3, every: 8, max: 7 }),
+    ESC(4),
+  ], { money: 15000, turf: 'bank' }),
+  m('m46', 5, 'Turf Bachau', 'home_krish', 'The City Guard counter-attacks everything at once.', [
+    SPLIT({
+      krish: [DEF('market', 50, 'army', { text: 'Defend Asan Tole', n: 2, every: 8, max: 5 })],
+      aalok: [DEF('police', 50, 'army', { text: 'Defend the Police HQ', n: 2, every: 8, max: 5 })],
+      kushal: [DEF('club', 50, 'army', { text: 'Defend Club Neon', n: 2, every: 8, max: 5 })],
+      niraj: [DEF('cargo', 50, 'army', { text: 'Defend the docks', n: 2, every: 8, max: 5 })],
+    }),
   ]),
-  // ───────────── CHAPTER 5 — PERSONAL SECRETS ─────────────
-  m('m25', 5, "Kushal's Birthday", 'home_kushal', 'Friendship — and a phone that rings.', [
-    Sx({ time: 19 * 60 }, 'N|Happy birthday, scientist! I got you… a centrifuge-shaped cake.', 'U|That is the worst cake I have ever seen. I love it.', 'A|Thirty-one. Getting old, Regmi.', 'K|Remember when we were ten, the three of us stole mangoes from the temple?', 'N|And Krish took the blame. Always the hero, our Krish.'),
-    { t: 'scene', lines: [L('N|One sec — my phone. …Not that one. This one. Girlfriend.'), L('U|Since when do you have a girlfriend AND two phones?'), L('N|Since I became irresistible. Back in a minute.')], set: { clue_phone: true } },
-    O('home_kushal', 6, { role: 'krish', r: 4, text: 'Listen by the door' }),
-    S('K|(Through the door: "…Thursday. The ledger moves to the hills. Hisab barabar.")', 'N|Who wants more cake?'),
+  m('m47', 5, 'Pul ko Ladai', 'home_krish', 'Battle for the Kaligandaki Bridge.', [
+    AMB('bridge', 'army', 2, { text: 'Drive to the Kaligandaki Bridge' }),
+    F('bridge', 'army', 6, { waves: [6, 6], text: 'Take the bridge', radius: 14 }),
+    DES('bridge:1', 'truck', 2, { text: 'Destroy the armoured trucks', label: 'armoured trucks' }),
+  ], { turf: 'bridge' }),
+  m('m48', 5, 'Antim Tayari', 'home_krish', 'Final preparations for the palace assault.', [
+    SPLIT({
+      krish: [F('hall:2', 'army', 4, { text: 'Take out the palace watch post' })],
+      aalok: [HOLD('hotel', 'Steal the President\'s schedule', 7, { prop: 'laptop' })],
+      kushal: [HOLD('hall:1', 'Plant charges on the palace gate', 8, { prop: 'bomb', alarm: { faction: 'army', n: 4 }, alarmAt: 0.5 })],
+      niraj: [STEAL('police', 'square', 'truck', { color: '#4a5a3a', text: 'Bring an armoured truck to Durbar Chowk', label: 'armoured truck' })],
+    }),
+    S('K|Tomorrow, Nagar Bhawan.', 'N|Tomorrow, momo at the palace.', 'U|Finally someone said something smart.'),
   ]),
-  m('m26', 5, "Aalok's Father", 'home_aalok', 'An old case returns.', [
-    T(nFather, 'home_aalok', ['father|Saahu. I have not heard that name in fifteen years.', 'A|You worked the case, Ba?', 'father|For one day. Then the file was taken from my desk and the case was "closed". Someone in our own house.', 'father|Saahu always had a boy with him. A clever boy who ran his errands.'], { role: 'aalok' }),
-    C('home_aalok', ['ev_old_case'], { inside: true, spread: 2, text: "Take your father's old file" }),
+  m('m49', 5, 'Nagar Bhawan Assault', 'square', 'Storm the President\'s palace.', [
+    Sx({ time: 5 * 60 + 30, weather: 'clear' }, 'K|Ten years ago we were four boys drinking chiya in Galli No. 7.', 'K|Today, we finish what Bhairav, Sher and Seth started. The city goes back to its people.'),
+    AMB('hall', 'army', 2, { text: 'Drive to Nagar Bhawan' }),
+    F('hall', 'army', 6, { waves: [6, 6, 7], text: 'Break into the palace grounds', radius: 16 }),
+    DEF('hall', 45, 'army', { text: 'Hold the gate while Kushal opens it', n: 3, every: 7, max: 7 }),
   ]),
-  m('m27', 5, 'The Old Case', 'news', 'Archive research connects past and present.', [
-    T(nArchivist, 'news', ['archivist|2011? Saahu? Ah — the moneylender. Vanished after a fire at his house. Family gone, except a nephew they never named.'], { inside: true }),
-    B('Which two documents prove the old Saahu network and the new one are the same?', ['ev_old_case', 'ev_ledger_page', 'ev_bank_transfers', 'ev_convoy_photo'], ['ev_old_case', 'ev_ledger_page'], 'Old accounts, new accounts — the same handwriting habits.', { at: 'news:archive' }),
-    S('A|The same "H.B." notation in a 2011 ledger.', 'U|Fifteen years. The business never stopped. It changed hands.'),
-  ]),
-  m('m28', 5, "Niraj's Delivery Day", 'home_niraj', 'A day in Niraj\'s life.', [
-    Sx({ time: 10 * 60 }, 'N|Today you work for Niraj Delivery Services. Uniform optional. Speed required.', 'K|What are we delivering?', 'N|Medicine, momo, and gossip. Let us go!'),
-    D('market', { time: 120, text: 'Deliver to Asan Tole Market (2:00)' }),
-    D('buspark', { time: 120, text: 'Deliver to the Bus Park (2:00)' }),
-    D('village', { time: 200, text: 'Deliver to Gaunbesi Village (3:20)' }),
-    T(nAama, 'village', ['aama|Niraj babu! You paid my son\'s debt to those men. God bless you.', 'N|Shh, Aama, it was nothing. Hisab barabar.', 'K|Debt to which men, Aama?', 'aama|The Thursday men. But Niraj babu made them go away.'], { with: null }),
-  ]),
-  m('m29', 5, 'Diyo Exposed?', 'police', 'Aalok closes in on Diyo.', [
-    S('A|CCTV from the night Diyo left the truck photo. Hooded. Left-handed.', 'K|(I am left-handed.)', 'A|Height around 175. I will find him.'),
-    B('Which evidence describes Diyo?', ['ev_cctv_diyo', 'ev_truck_photo', 'ev_club_tab', 'ev_green_thread'], ['ev_cctv_diyo', 'ev_truck_photo'], 'What was left that night — and who left it?'),
-    CH('Krish sees the CCTV still on Aalok\'s desk. What does he do?', [{ t: 'Quietly delete the file.', set: { deleted_cctv: true } }, { t: 'Leave it. Aalok deserves the truth eventually.', set: { left_cctv: true } }], { role: 'krish' }),
-  ], { pre: (c) => { if (!c.evidence.includes('ev_cctv_diyo')) c.evidence.push('ev_cctv_diyo'); } }),
-  m('m30', 5, 'Viewpoint at Night', 'viewpoint', 'Niraj reveals he knows Krish\'s secret.', [
-    D('viewpoint', { text: 'Drive Niraj up to the viewpoint', time: null }),
-    Sx({ time: 22 * 60 + 30, weather: 'clear' }, 'N|Remember when we used to come here and plan how to leave Deurali?', 'K|You were going to be a pilot.', 'N|And you were going to be a detective. Funny. You sort of are.', 'K|What do you mean?', 'N|I know, dai. Diyo. The paper lamps. I have known for a year.', 'K|…Niraj.', 'N|Relax. Your secret is safe with me. Always. Family keeps family\'s accounts.', 'K|(He meant it kindly. So why did it feel like a debt?)'),
-  ], { pre: (c) => { c.flags.niraj_knows = true; } }),
-  // ───────────── CHAPTER 6 — MAJOR DISCOVERIES ─────────────
-  m('m31', 6, 'Shell Game', 'bank', 'Follow the money.', [
-    T(nManager, 'bank', ['bankmgr|The transfers? All into an account opened by… Bhim Malla.', 'A|Bhim Malla. The old cargo boss.', 'bankmgr|Signed by his accountant. A man called Deepak.'], { role: 'aalok', inside: false }),
-    C('bank', ['ev_bank_transfers'], { spread: 3, text: 'Collect the transfer printouts' }),
-  ]),
-  m('m32', 6, 'The Accountant', 'buspark', 'Tail Deepak.', [
-    TAIL(nDeepak, 'buspark', 'hotel', { text: 'Tail Deepak the accountant' }),
-    P('hotel', 'Deepak meeting Bhim', { ev: 'ev_deepak_photo', r: 30 }),
-  ]),
-  m('m33', 6, "Deepak's Confession", 'police', 'The front man is not the boss.', [
-    T(npc('deepak2', 'Deepak (in custody)', { shirt: '#8a8a8a', glasses: true }), 'police', ['deepak2|Bhim Malla is an old man who likes money and fears prison. He is not Saahu.', 'A|Then who?', 'deepak2|I have heard his voice only. Young. Always joking. He says "hisab barabar" when he hangs up.', 'A|Half of Deurali says that.', 'deepak2|Not like him, sir. Like it is a joke only he understands.'], { role: 'aalok' }),
-  ]),
-  m('m34', 6, 'Bhim Malla', 'hotel', 'Confronting the front man.', [
-    T(nBhim, 'hotel', ['bhim|Inspector. You have no warrant and no manners.', 'A|I have your account number and your accountant.', 'bhim|Then you have nothing. I am an old man with a signature. The boy… the boy has everything.', 'bhim|Excuse me. I have a car waiting.'], { role: 'aalok' }),
-    CHASE('hotel', 'viewpoint', { vtype: 'sports', color: '#1a1a1a', text: 'Chase Bhim Malla\'s car' }),
-    S('bhim|Fine! Fine. The ledger. Every account for fifteen years. The boy keeps it. I do not know where.'),
-  ]),
-  m('m35', 6, 'The Fire', 'factory', 'Evidence destroyed — but not all of it.', [
-    Sx({ time: 5 * 60 + 30 }, 'gita|The old factory burned last night. Fire brigade says it was set deliberately.', 'U|Someone is cleaning up.'),
-    GO('factory', { inside: true }),
-    C('factory', ['ev_watch_strap'], { hidden: true, inside: true, spread: 7, text: 'Search the burnt factory' }),
-  ]),
-  m('m36', 6, 'Watch Strap', 'lab', 'A rare watch.', [
-    LAB('ev_watch_strap', { q: 'Match the strap pattern to the jeweller catalogue.' }),
-    T(nJeweller, 'market', ['jeweller|That model? Only three sold. One to Bhim Malla. One to a councillor who left for Australia.', 'A|And the third?', 'jeweller|Cash. A young man. Funny. He bargained me down and made me laugh while doing it.', 'K|(Niraj\'s gold watch. A birthday gift to himself, he said.)'], { role: 'aalok' }),
-  ]),
-  // ───────────── CHAPTER 7 — TRUST AND SUSPICION ─────────────
-  m('m37', 7, 'Inconsistencies', 'police', 'Krish lays the clues out.', [
-    S('K|Night one, a "puncture". No patch on his tyre next morning.', 'K|Green thread at the temple. The broken seal on his run. Club Neon greeted him by name.'),
-    B('Which two clues do not fit the official story?', ['ev_niraj_alibi', 'ev_seal_bag', 'ev_shell_companies', 'ev_convoy_photo'], ['ev_niraj_alibi', 'ev_seal_bag'], 'Which clues involve someone close to the team?', { role: 'krish' }),
-    S('A|You are building a case against your own cousin, Krish?', 'K|I am building a case against no one. I am asking questions.'),
-  ], { pre: (c) => { if (!c.evidence.includes('ev_niraj_alibi')) c.evidence.push('ev_niraj_alibi'); } }),
-  m('m38', 7, 'Tyre Tracks', 'lab', 'Kushal faces a hard result.', [
-    LAB('ev_tire_tread', { q: 'Compare the tread cast with registered bikes.' }),
-    S('U|The patched cut. I know this tyre. I helped patch it.', 'K|Kushal…', 'U|It is Niraj\'s bike, Krish. Two years ago, in my courtyard. I held the torch.', 'U|I need… I need to check it again.'),
-  ]),
-  m('m39', 7, 'The Courier', 'home_niraj', 'Tail Niraj\'s courier.', [
-    TAIL(nSanjay, 'home_niraj', 'cargo', { text: 'Tail Sanjay the courier' }),
-    O('cargo', 8, { r: 30, text: 'Watch the handover at Trishul Cargo' }),
-    S('K|Sanjay works for Niraj Delivery. And he just handed an envelope to Hari Basnet.'),
-  ]),
-  m('m40', 7, 'The Second Phone', 'home_niraj', 'Searching a friend\'s home.', [
-    GO('home_niraj', { inside: true, role: 'krish', text: 'Search Niraj\'s flat while he is out' }),
-    C('home_niraj', ['ev_second_phone', 'ev_hb_keyring'], { hidden: true, inside: true, role: 'krish', spread: 4 }),
-    S('K|"Thursday. Hisab barabar." And a keyring: H.B.', 'K|Not a person\'s initials. A phrase. His phrase.'),
-  ]),
-  m('m41', 7, 'Confrontation in the Rain', 'square', 'Krish asks Niraj directly.', [
-    Sx({ weather: 'rain', time: 21 * 60 }, 'K|Where were you on the night Suman disappeared?', 'N|Puncture, dai. You were there when I said it.', 'K|And the second phone? The keyring?', 'N|You went to my flat? …Wow. Okay. The phone is for my bookie. I bet on cricket. You caught me. Shameful.', 'K|And the bike tyre at the mountain?', 'N|Do you know how many sport bikes are in Deurali? Krish. It is me. Your brother.'),
-    CH('What does Krish do?', [{ t: 'Tell Aalok everything.', set: { told_aalok: true } }, { t: 'Say nothing — not yet.', set: { kept_quiet: true } }], { role: 'krish' }),
-  ]),
-  m('m42', 7, 'Aalok Knows', 'police', 'The cost of secrets lands.', [
-    { t: 'scene', flagIf: { told_aalok: true }, lines: [L('A|You suspected Niraj for weeks and you said nothing?'), L('K|I was not sure.'), L('A|You were protecting him. Or yourself. Which is it, Krish?'), L('K|…Both.')] },
-    { t: 'scene', flagIf: { kept_quiet: true }, lines: [L('A|I checked the CCTV again. The hooded man. Left-handed. Your build.'), L('K|Aalok—'), L('A|Not now. We will talk when this is over. Now we stop whoever moves that ledger.')] },
-    S('U|Bhim said the ledger moves Thursday. Tomorrow is Thursday.', 'N|(text message) Momo night tomorrow? Everyone? 😊'),
-  ]),
-  // ───────────── CHAPTER 8 — THE REVELATION ─────────────
-  m('m43', 8, 'The Ledger Moves', 'cargo', 'Thursday night.', [
-    TEAM(
-      O('cargo', 8, { r: 30, role: 'aalok', text: 'Watch the warehouse doors', time: 23 * 60 }),
-      O('fuel', 8, { r: 30, role: 'kushal', text: 'Watch the fuel station road' }),
-    ),
-    S('A|Truck moving. One escort bike.', 'K|Patched tyre.'),
-    CHASE('cargo', 'viewpoint', { vtype: 'truck', color: '#d88a2a', text: 'Follow the truck into the hills' }),
-  ]),
-  m('m44', 8, 'Hisab Barabar', 'viewpoint', 'The truth about Niraj.', [
-    Sx({ time: 23 * 60 + 40, weather: 'fog' }, 'K|Step out of the truck.', 'N|…Hi, dai.', 'U|No. No, no, no.', 'N|Hisab barabar, Kushal. Accounts settled. Did you really never guess?', 'A|You are Saahu.', 'N|My uncle was Saahu. When his house burned, I was twelve. I kept his books. I kept everything.'),
-    S('N|The puncture? I was at the bank picking up Suman. The thread? My hoodie, at the drop. The seal? I swapped the thread on my "evidence run".', 'N|Club Neon knows me. The watch was mine. The tyre was mine. I left you so many lamps, Krish. Like Diyo.', 'K|Why stay with us? Why help?', 'N|Because I love you idiots. That was never a lie. Hisab and family are different books.', 'N|And Krish — if I go down, Diyo goes down with me. Aalok, ask your friend where he goes at night.', 'N|Goodbye for now. The fog is lovely tonight.'),
-  ], { pre: (c) => { c.flags.revealed = true; } }),
-  m('m45', 8, 'Aftershock', 'lab', 'The team falls apart — and regroups.', [
-    GO('lab', { inside: true }),
-    S('U|Fifteen years. He sat in this lab and ate momo next to the evidence.', 'A|Krish. Is it true? Diyo?', 'K|Yes.', 'A|…I will deal with that later. Right now he is still out there, and he has the ledger.'),
-    B('Which two clues prove "H.B." was Niraj all along?', ['ev_hb_keyring', 'ev_note_hisab', 'ev_room_key', 'ev_convoy_photo'], ['ev_hb_keyring', 'ev_note_hisab'], 'H.B. was never initials.', { at: 'police:caseboard' }),
-  ]),
-  m('m46', 8, 'The Master Ledger', 'cabin', 'Find what Niraj left behind.', [
-    D('cabin', { text: 'Drive to the Hilltop Cabin' }),
-    GO('cabin', { inside: true }),
-    C('cabin', ['ev_master_ledger'], { hidden: true, inside: true, spread: 3, text: 'Search the cabin floorboards' }),
-    S('U|The master ledger. Fifteen years of names. Police, councillors… and a page about Diyo.', 'K|He wrote down every lamp I ever left.'),
-  ]),
-  // ───────────── CHAPTER 9 — FINAL CONSEQUENCES ─────────────
-  m('m47', 9, 'Old Town Lockdown', 'temple', 'Niraj runs.', [
-    S('gita|Roadblocks on the ring road. He is somewhere in Old Town.', 'A|He grew up here. He knows every courtyard.'),
-    O('temple', 8, { r: 25, text: 'Watch the temple square', time: 6 * 60 }),
-    CHASE('temple', 'bridge', { vtype: 'bike', color: '#2f5a3a', text: 'Chase Niraj!' }),
-  ]),
-  m('m48', 9, 'The Bridge', 'bridge', 'Last conversation.', [
-    Sx({ time: 6 * 60 + 30, weather: 'clear' }, 'N|The river. We used to throw stones from here. Remember?', 'K|I remember everything, Niraj. That is the problem.', 'N|Then remember this: everyone in that ledger hurt people. I just… kept the books.', 'U|Suman was locked in a warehouse for two days.', 'N|And he went home. Nobody died, Kushal. I made sure. That was my rule.', 'A|Rules do not make you innocent.'),
-  ]),
-  m('m49', 9, 'Last Choice', 'bridge', 'The decision that ends the story.', [
-    CH('Krish holds the ledger. Niraj waits. Aalok watches. What does Krish do?', [
-      { t: 'Hand the ledger to Aalok — and confess he is Diyo.', set: { end: 'justice' } },
-      { t: 'Hand it in anonymously as Diyo — keep his secret.', set: { end: 'shadow' } },
-      { t: 'Let Niraj walk away across the river.', set: { end: 'family' } },
-    ], { role: 'krish' }),
-    { t: 'scene', flagIf: { end: 'justice' }, lines: [L('K|Take it, Aalok. All of it. And take me too.'), L('A|…Krish Sapkota, you are under arrest. I am sorry.'), L('N|Ha. Always the hero, our Krish.')] },
-    { t: 'scene', flagIf: { end: 'shadow' }, lines: [L('K|There will be an envelope on your step tonight, Inspector.'), L('A|With a paper lamp on it, I suppose.'), L('N|And me in handcuffs. Fair. Hisab barabar.')] },
-    { t: 'scene', flagIf: { end: 'family' }, lines: [L('K|Go. Before I change my mind.'), L('A|Krish! No!'), L('N|Thank you, dai. I will not come back.'), L('U|You just let him go…')] },
-  ]),
-  m('m50', 9, 'Epilogue: Deurali', 'square', 'Consequences.', [
-    { t: 'scene', flagIf: { end: 'justice' }, time: 7 * 60, lines: [L('U|Six months. Krish got two years, suspended. The ledger brought down fourteen officials.'), L('A|Diyo is retired. Officially.'), L('K|Unofficially I translate manuals. And visit Niraj on Saturdays.'), L('U|Four chiya, Didi. One for the boy who is always late. He is just… very late now.')] },
-    { t: 'scene', flagIf: { end: 'shadow' }, time: 7 * 60, lines: [L('A|The ledger arrived with a paper lamp. Niraj got twelve years. Diyo was never found.'), L('A|(to Krish) Never found. Officially.'), L('K|Chiya?'), L('A|You are paying. You owe me a lot more than tea.')] },
-    { t: 'scene', flagIf: { end: 'family' }, time: 7 * 60, lines: [L('U|We have not spoken in weeks, Krish.'), L('A|The ledger burned in the evidence room. Nobody knows how.'), L('K|A postcard came today. Pokhara. Just two words.'), L('U|"Hisab barabar."'), L('K|Accounts settled. Except ours.')] },
-    S('K|Deurali still smells like incense and diesel.', 'K|Some accounts never settle. You just learn to carry them.'),
-  ], { ending: (f) => f.end || 'shadow' }),
+  m('m50', 5, 'Mahanagar ko Raja', 'hall', 'Face President Kunwar.', [
+    K('hall', 'President Kunwar', 'army', { guards: 6, flee: 'suv', bossWeapon: 'rifle', hp: 320, text: 'Take out President Rudra Pratap Kunwar' }),
+    ESC(3, { text: 'Lose the last of the City Guard' }),
+    GO('square', { text: 'Meet the crew at Durbar Chowk', all: true, r: 18 }),
+    Sx({ time: 7 * 60 }, 'U|It is quiet. The whole city is… quiet.', 'A|The Guard captain says his men will follow whoever pays them. That is us now.', 'N|So what are we now, dai? Gangsters? Kings?', 'K|We are Chaar Bhai. Same as in Galli No. 7.', 'K|But now, nobody takes from Didi. Nobody takes from Hari Kaka. Nobody takes from this city again.', 'N|…And momo? Who is buying the momo?', 'K|Today, Niraj. Today, I am buying.'),
+  ], { turf: 'hall', money: 25000, ending: () => 'raja' }),
 ];
 
-// ───────────── SIDE CASES ─────────────
+// side jobs: short, replayable-style work in the city
+
+// people met out in Greater Mahanagar
+const nElder = npc('elder', 'Ba (village elder)', { topi: '#8a6a3a', beard: true, height: 0.94 });
+NPC_NAMES.Kunwar = 'President Kunwar';
+const nGanesh = npc('ganesh', 'Ganesh Rana (truck mafia)', { shirt: '#5a4a3a', beard: true, build: 1.3 });
+const nTollman = npc('tollman', 'Toll clerk', { shirt: '#c8a030', cap: '#2a2a2a' });
+const nRacer = npc('racer', 'Bullet Bikram (racer)', { shirt: '#c83a2a', hairStyle: 'messy' });
+const nLawyer = npc('lawyer', 'Advocate Koirala', { shirt: '#1c1c22', glasses: true });
+const nWarden = npc('warden', 'Jailer Bista', { shirt: '#4a4a52', cap: '#2a2a30', build: 1.2 });
+const nInmate = npc('inmate', 'Old inmate Kancha', { shirt: '#c8a070', beard: true });
+const nBoatman = npc('boatman', 'Machhindra (boatman)', { shirt: '#3a6a8a', topi: '#8a3a3a' });
+const nJalpari = npc('jalpari', 'Rekha "Jalpari"', { hairStyle: 'long', shirt: '#1a4a5a' });
+const nPilot = npc('pilot', 'Captain Shrestha (pilot)', { shirt: '#e8e8e8', cap: '#1a2a4a' });
+const nCustoms = npc('customs', 'Customs officer Lama', { shirt: '#4a5a6a', cap: '#2a3a4a' });
+const nGeneral = npc('general', 'General Adhikari', { shirt: '#4a5a3a', cap: '#3a4a2a', build: 1.2 });
+
+// ───────────── CHAPTER 3 — HIGHWAY KA RAJA ─────────────
+const HW = [
+  m('h01', 3, 'Highway Bazaar', 'home_krish', 'The crew looks beyond the city: the highways.', [
+    S('N|Dai, every truck that enters Mahanagar pays Ganesh Rana at the Highway Bazaar. Every single one.', 'K|Then the highway is the next street we take.', 'U|Ganesh has forty trucks and a hundred drivers. And guns.', 'A|And a toll plaza that is not even legal.'),
+    AMB('bazaar', 'street', 2, { text: 'Drive out to the Highway Bazaar', amb: { label: 'Ganesh\'s bikers are on you!' } }),
+    T(nGanesh, 'bazaar', ['ganesh|City boys on my highway. You know what happens to city boys here?', 'K|They take over?', 'ganesh|They disappear. Boys — show them the highway.']),
+    F('bazaar', 'street', 6, { text: 'Fight Ganesh\'s drivers', radius: 14 }),
+    CARF('street', 2, { text: 'Ganesh sends cars after you — take them out' }),
+  ], { money: 2500 }),
+  m('h02', 3, 'Toll ko Paisa', 'workshop', 'Rob Ganesh\'s illegal toll plaza.', [
+    SPLIT({
+      krish: [AMB('toll', 'street', 1, { text: 'Drive to the toll plaza' }), F('toll', 'street', 4, { text: 'Clear the toll booth guards' })],
+      aalok: [T(nTollman, 'toll', ['tollman|Sir, I only collect! The money goes to Ganesh every night!', 'A|Tonight it goes somewhere else. Open the box.']), LOOT('toll', 3, 1800, { label: 'Take the toll cash', prop: 'bag' })],
+      kushal: [HOLD('toll:1', 'Cut the toll camera feed', 6, { prop: 'laptop' })],
+      niraj: [DES('fuel', 'truck', 2, { text: 'Burn Ganesh\'s fuel trucks at the depot', label: 'fuel trucks' })],
+    }),
+    ESC(2),
+  ], { money: 2000 }),
+  m('h03', 3, 'Bullet Bikram', 'buspark', 'Win a street race to recruit the best biker in the valley.', [
+    T(nRacer, 'buspark', ['racer|You want my riders? Beat me to the airport road. Lose, and you buy my bikes new tyres.', 'N|Deal. Dai, hold my momo.']),
+    DR('airport', { text: 'RACE! Beat Bikram to the airport road', time: 170, r: 25 }),
+    S('racer|…Hah! Nobody has beaten me in three years. My riders are yours, Chaar Bhai.', 'N|Told you. Shortcuts.'),
+  ], { money: 1500 }),
+  m('h04', 3, 'Truck Hijack', 'workshop', 'Steal Ganesh\'s cargo trucks on the move.', [
+    CHASE('bazaar', 'warehouse2', { vtype: 'truck', color: '#d88a2a', text: 'Stop Ganesh\'s cargo truck on the highway', hp: 150 }),
+    F('warehouse2', 'street', 5, { text: 'Fight the truck escort at the freight yard' }),
+    STEAL('warehouse2:1', 'workshop', 'truck', { color: '#d88a2a', text: 'Drive a stolen truck to the Chop Shop', label: 'cargo truck', clean: true }),
+  ], { money: 3000 }),
+  m('h05', 3, 'Freight Yard', 'home_krish', 'Hit Ganesh\'s freight yard from four sides.', [
+    SPLIT({
+      krish: [F('warehouse2', 'street', 5, { text: 'Storm the yard office' })],
+      aalok: [STEAL('warehouse2:1', 'home_krish', 'van', { color: '#e8e8e0', text: 'Steal the yard\'s cash van', label: 'cash van', guards: 2, faction: 'street' })],
+      kushal: [HOLD('warehouse2:2', 'Wipe Ganesh\'s shipping records', 8, { prop: 'laptop', alarm: { faction: 'street', n: 3 }, alarmAt: 0.5 })],
+      niraj: [DES('warehouse2:3', 'truck', 2, { text: 'Wreck the trucks at the loading bay', label: 'trucks' })],
+    }),
+  ], { turf: 'warehouse2', money: 2500 }),
+  m('h06', 3, 'Highway Ambush', 'workshop', 'Ganesh strikes back on the ring highway.', [
+    AMB('bazaar', 'street', 3, { text: 'Drive the crew to the bazaar for "peace talks"', amb: { label: 'It\'s a trap! Cars behind you!', alert: 'AMBUSH! Ganesh\'s cars are behind you!' } }),
+    F('bazaar:1', 'street', 6, { text: 'Fight your way out of the trap' }),
+    S('A|Peace talks. Of course.', 'K|Then no more talks.'),
+  ]),
+  m('h07', 3, 'Escort Bikram', 'buspark', 'Protect Bikram\'s bike convoy delivering guns.', [
+    ESCORT('buspark', 'bazaar', { vtype: 'van', label: 'gun van', faction: 'street', cars: 3, text: 'Protect Bikram\'s gun van to the Highway Bazaar' }),
+    S('racer|Delivered! Ganesh\'s men will be holding sticks against rifles now.'),
+  ], { money: 2000, unlock: 'smg' }),
+  m('h08', 3, 'Ganesh ko Ghar', 'home_krish', 'Find Ganesh\'s farmhouse.', [
+    SPLIT({
+      krish: [TAIL(nRunner, 'bazaar', 'farmhouse', { text: 'Follow Ganesh\'s accountant from the bazaar' })],
+      aalok: [T(nKale, 'suburbs', ['kale|Ganesh sleeps at the Thapa farmhouse, south. Ten guards.', 'A|Only ten?'])],
+      kushal: [HOLD('news', 'Track Ganesh\'s phone', 7, { prop: 'laptop' })],
+      niraj: [STEAL('bazaar:1', 'workshop', 'suv', { color: '#5a4a3a', text: 'Steal Ganesh\'s SUV to get through his gate', label: 'Ganesh\'s SUV' })],
+    }),
+  ]),
+  m('h09', 3, 'Farmhouse Raid', 'workshop', 'Storm Ganesh Rana\'s farmhouse.', [
+    AMB('farmhouse', 'street', 2, { text: 'Drive to the Thapa farmhouse' }),
+    F('farmhouse', 'street', 5, { waves: [5, 5], text: 'Take the farmhouse' }),
+    K('farmhouse', 'Ganesh Rana', 'street', { guards: 3, flee: 'suv', bossWeapon: 'shotgun', hp: 170, text: 'Take out Ganesh Rana' }),
+  ], { money: 5000 }),
+  m('h10', 3, 'Highway ka Raja', 'farmhouse', 'The highways belong to Chaar Bhai.', [
+    ESC(3, { text: 'Lose the police on the highway' }),
+    GO('bazaar', { text: 'Meet the truck drivers at the bazaar', all: true, r: 20 }),
+    S('racer|Every driver says the same thing: no more Ganesh tax. They pay you half and keep the rest.', 'K|Half is fair. And nobody gets hurt on our roads.', 'N|Highway ka Raja, dai. Sounds good, no?'),
+  ], { turf: ['bazaar', 'toll'], money: 4000 }),
+];
+
+// ───────────── CHAPTER 6 — KALO PANI ─────────────
+const JAIL = [
+  m('j01', 6, 'Phasaayo', 'home_krish', 'Aalok is framed and taken to Kalo Pani Jail.', [
+    S('U|Dai! Police took Aalok from his flat! Thirty of them!', 'K|For what?', 'U|For Seth Jagat. They say Aalok did it alone.', 'N|Somebody high up wants one of us inside.'),
+    CHASE('police', 'jail', { vtype: 'van', color: '#2b3d6b', text: 'Catch the prison van before it reaches the jail!', hp: 200 }),
+    S('K|Too late. The gate is shut.', 'U|Kalo Pani. Nobody comes out of Kalo Pani.', 'K|Then we will be the first.'),
+  ]),
+  m('j02', 6, 'Advocate', 'home_krish', 'Legal help — and illegal help.', [
+    SPLIT({
+      krish: [T(nLawyer, 'hall', ['lawyer|The President\'s office signed the arrest. No court will help you.', 'K|Then tell me which guards take money.', 'lawyer|…I never said this. Jailer Bista.'])],
+      aalok: [DEF('jail', 40, 'police', { text: 'Survive your first night in the jail yard', n: 2, every: 10, max: 3, r: 120 })],
+      kushal: [HOLD('news', 'Download the jail blueprints', 8, { prop: 'laptop' })],
+      niraj: [STEAL('police', 'workshop', 'police', { text: 'Steal a police car for later', label: 'police car', guards: 2, faction: 'police' })],
+    }),
+  ]),
+  m('j03', 6, 'Jailer Bista', 'home_krish', 'Squeeze the jailer.', [
+    TAIL(nWarden, 'jail', 'bar', { text: 'Follow Jailer Bista after his shift' }),
+    T(nWarden, 'bar', ['warden|You know who I am? I can lock you up for life.', 'K|And I can tell the President you took Seth\'s money for ten years.', 'warden|…What do you want?', 'K|The gate open on Saturday night. Five minutes.']),
+    F('bar', 'police', 4, { text: 'Bista\'s bodyguards draw their guns!' }),
+  ]),
+  m('j04', 6, 'Andar ko Kaam', 'home_krish', 'Aalok prepares inside while the crew prepares outside.', [
+    SPLIT({
+      krish: [LOOT('quarry', 3, 0, { label: 'Pick up the explosives', prop: 'box', text: 'Collect explosives at the old quarry' }), F('quarry:1', 'street', 4, { text: 'The quarry guards want them back' })],
+      aalok: [T(nInmate, 'jail', ['inmate|You are the one they framed. I hear things here, babu.', 'A|Then tell me where the cameras cannot see.', 'inmate|The laundry. Saturday. And take me with you.']), HOLD('jail:1', 'Hide a phone in the laundry', 6, { prop: 'box' })],
+      kushal: [HOLD('hospital', 'Fake a medical transfer order', 7, { prop: 'laptop' })],
+      niraj: [DR('forest', { text: 'Find an escape trail through the forest', time: 200 }), HOLD('forest', 'Hide the getaway bikes', 5, { prop: 'box' })],
+    }),
+  ]),
+  m('j05', 6, 'Kalo Pani Jailbreak', 'workshop', 'Break Aalok out of Kalo Pani Jail.', [
+    Sx({ time: 23 * 60 }, 'K|Saturday. Bista opens the gate for five minutes. Then all hell.', 'U|Charges are on the east wall. Backup plan.'),
+    AMB('jail', 'police', 2, { text: 'Drive to Kalo Pani Jail' }),
+    HOLD('jail', 'Blow the east wall', 8, { prop: 'bomb', alarm: { wanted: 4, faction: 'police', n: 6, text: 'Sirens! The whole jail is awake!' }, alarmAt: 0.3 }),
+    F('jail', 'police', 6, { waves: [6, 6], text: 'Fight through the yard to Aalok' }),
+    S('A|You came.', 'K|Chaar Bhai. Never leave a brother behind.'),
+    ESC(4, { text: 'Escape through the forest' }),
+  ], { money: 3000 }),
+  m('j06', 6, 'Jungle ko Bato', 'forest', 'Lose the manhunt in the forest.', [
+    DEF('forest', 60, 'swat', { text: 'Hold out in the forest until the bikes are ready', n: 3, every: 9, max: 6, r: 60 }),
+    AMB('farm', 'police', 2, { text: 'Ride to Basnet Farm', amb: { label: 'police cars on your tail!' } }),
+  ]),
+  m('j07', 6, 'Naam Safa', 'farm', 'Clear Aalok\'s name by exposing who framed him.', [
+    SPLIT({
+      krish: [F('hall:2', 'seth', 4, { text: 'Grab the President\'s secretary at the palace gate' })],
+      aalok: [HOLD('police', 'Steal your own case file', 7, { prop: 'box', alarm: { faction: 'police', n: 4 }, alarmAt: 0.5 }), ESC(1)],
+      kushal: [HOLD('news', 'Broadcast the fake arrest order', 8, { prop: 'laptop' })],
+      niraj: [ESCORT('hospital', 'news', { label: 'reporter\'s car', vtype: 'sedan', faction: 'police', cars: 2, text: 'Protect Sunita\'s car to the TV station' })],
+    }),
+  ]),
+  m('j08', 6, 'Kancha ko Badla', 'home_krish', 'Help old Kancha settle an account.', [
+    T(nInmate, 'village', ['inmate|Bista beat me for twenty years. Tonight he is moving the jail payroll.', 'K|Then tonight the payroll moves to us.']),
+    CHASE('jail', 'toll', { vtype: 'van', color: '#4a4a52', text: 'Stop the jail payroll van', hp: 170 }),
+    LOOT('toll:1', 4, 3500, { label: 'Grab the payroll', prop: 'bag' }),
+    CARF('police', 2, { text: 'Police cars arrive — take them out' }),
+  ], { money: 2500 }),
+  m('j09', 6, 'Jailer ko Anta', 'home_krish', 'End Jailer Bista.', [
+    AMB('jail', 'police', 2, { text: 'Drive back to Kalo Pani' }),
+    K('jail:1', 'Jailer Bista', 'police', { guards: 5, flee: 'police', bossWeapon: 'shotgun', hp: 180, text: 'Take out Jailer Bista' }),
+    ESC(3),
+  ]),
+  m('j10', 6, 'Kalo Pani Khali', 'home_krish', 'Free the political prisoners the President locked away.', [
+    SPLIT({
+      krish: [F('jail', 'police', 6, { text: 'Hold the jail gate' })],
+      aalok: [HOLD('jail:1', 'Open the cell blocks', 8, { prop: 'box' })],
+      kushal: [HOLD('jail:2', 'Shut down the alarm system', 7, { prop: 'laptop' })],
+      niraj: [ESCORT('jail', 'village', { label: 'prisoner bus', vtype: 'bus', faction: 'police', cars: 2, text: 'Protect the bus full of freed prisoners' })],
+    }),
+    S('inmate|Two hundred people walked out tonight. The whole valley will know your name, Chaar Bhai.', 'K|Let them. Kunwar should hear it too.'),
+  ], { turf: 'jail', money: 4000 }),
+];
+
+// ───────────── CHAPTER 7 — TAL NAGAR ─────────────
+const LAKE = [
+  m('l01', 7, 'Jalpari', 'home_krish', 'A boat gang controls the lake.', [
+    S('U|Kunwar\'s gold does not travel by road. It crosses Tal Nagar lake at night.', 'N|And the lake belongs to Rekha "Jalpari". She sinks people who ask questions.'),
+    AMB('harbour', 'seth', 2, { text: 'Drive to Tal Nagar Harbour' }),
+    T(nJalpari, 'harbour', ['jalpari|Chaar Bhai. The jailbreakers. You came to my lake to swim?', 'K|To talk business. Kunwar\'s gold crosses your water.', 'jalpari|And Kunwar pays me. Unless someone pays me more.']),
+    S('K|We do not pay. We take. Then we share.', 'jalpari|…Interesting. Prove it.'),
+  ]),
+  m('l02', 7, 'Harbour Shootout', 'harbour', 'Kunwar\'s men test Jalpari\'s new friends.', [
+    DEF('harbour', 60, 'seth', { text: 'Defend the harbour sheds', n: 3, every: 8, max: 6, r: 50 }),
+    CARF('seth', 2, { text: 'Their reinforcements arrive by road' }),
+  ], { money: 2000 }),
+  m('l03', 7, 'Nauka Chori', 'harbour', 'Every side of the lake, at the same time.', [
+    SPLIT({
+      krish: [F('harbour:1', 'seth', 5, { text: 'Clear the north docks' })],
+      aalok: [T(nBoatman, 'harbour', ['boatman|The gold boat leaves at midnight. Customs officer Lama counts it.', 'A|Then Lama will count for us.'])],
+      kushal: [HOLD('harbour:2', 'Hack the lake patrol radio', 7, { prop: 'laptop' })],
+      niraj: [STEAL('suburbs', 'harbour', 'suv', { color: '#20242a', text: 'Steal a fast SUV for the lake road', label: 'black SUV' })],
+    }),
+  ]),
+  m('l04', 7, 'Customs', 'harbour', 'Turn customs officer Lama.', [
+    TAIL(nCustoms, 'harbour', 'suburbs', { text: 'Follow customs officer Lama home' }),
+    T(nCustoms, 'suburbs', ['customs|I have a daughter. Please.', 'K|Then you have a reason to help us. Midnight. The boat count is short by ten crates.', 'customs|…Ten crates. Yes.']),
+    F('suburbs', 'seth', 4, { text: 'Lama\'s "protection" arrives' }),
+  ]),
+  m('l05', 7, 'Sun ko Dunga', 'harbour', 'Steal the gold crates at the harbour.', [
+    Sx({ time: 0 }, 'jalpari|Midnight. My boats are in place. The rest is your show.'),
+    F('harbour', 'seth', 5, { waves: [5, 5], text: 'Take the harbour during the transfer' }),
+    LOOT('harbour', 6, 9000, { label: 'Load a gold crate', prop: 'box', spread: 6 }),
+    ESCORT('harbour', 'farm', { label: 'gold truck', vtype: 'truck', faction: 'seth', cars: 3, text: 'Protect the gold truck to Basnet Farm' }),
+  ], { money: 6000 }),
+  m('l06', 7, 'Jalpari ko Dhoka', 'farm', 'Jalpari sells the crew out.', [
+    S('N|Dai… the boats are gone. The gold truck tracker is off. And Jalpari is not answering.', 'K|She sold us.', 'A|And she sold us to Kunwar. Look.'),
+    CARF('army', 3, { text: 'City Guard hit squads — survive!' }),
+    ESC(3),
+  ]),
+  m('l07', 7, 'Lake ko Badla', 'home_krish', 'Hunt Jalpari\'s people all around the lake.', [
+    SPLIT({
+      krish: [F('harbour', 'seth', 5, { text: 'Burn Jalpari\'s harbour office' })],
+      aalok: [K('suburbs', 'Jalpari\'s brother', 'seth', { guards: 3, flee: 'sedan', text: 'Take out Jalpari\'s brother in Uttar Nagar' })],
+      kushal: [HOLD('bank', 'Freeze Jalpari\'s bank accounts', 8, { prop: 'laptop' })],
+      niraj: [DES('harbour:2', 'sports', 2, { text: 'Wreck Jalpari\'s getaway cars', label: 'cars' })],
+    }),
+  ]),
+  m('l08', 7, 'Jalpari', 'home_krish', 'End Jalpari.', [
+    AMB('forest', 'seth', 2, { text: 'Drive to Jalpari\'s forest hideout' }),
+    F('forest', 'seth', 6, { text: 'Clear her guards' }),
+    K('forest', 'Rekha Jalpari', 'seth', { guards: 3, flee: 'sports', bossWeapon: 'smg', hp: 190, text: 'Take out Jalpari' }),
+  ], { money: 4000 }),
+  m('l09', 7, 'Sun Firta', 'home_krish', 'Get the gold back from the City Guard.', [
+    CHASE('farm', 'armybase', { vtype: 'truck', color: '#4a5a3a', text: 'Stop the army truck carrying your gold', hp: 220 }),
+    F('armybase:1', 'army', 5, { text: 'Fight the truck escort' }),
+    STEAL('armybase:1', 'workshop', 'truck', { color: '#4a5a3a', text: 'Drive the gold truck to the Chop Shop', label: 'gold truck', clean: true }),
+  ], { money: 8000 }),
+  m('l10', 7, 'Tal Nagar Hamro', 'harbour', 'The lake is Chaar Bhai\'s.', [
+    GO('harbour', { text: 'Meet the boatmen at the harbour', all: true, r: 25 }),
+    S('boatman|No more Jalpari. No more Kunwar boats. The lake is yours, Chaar Bhai.', 'K|The lake belongs to the people who fish in it. We just keep the sharks away.', 'U|Now we have gold. Now we can buy the one thing Kunwar cannot stop.', 'K|What?', 'U|The President\'s own plane schedule.'),
+  ], { turf: ['harbour', 'forest'], money: 3000 }),
+];
+
+// ───────────── CHAPTER 8 — HAWAI ADDA ─────────────
+const AIR = [
+  m('a01', 8, 'Udaan', 'home_krish', 'The President flies his fortune out every month.', [
+    S('U|Kunwar sends gold abroad on a private plane every month. Airport hangar three.', 'A|Guarded by the City Guard.', 'K|Then we need a pilot, uniforms and a very good plan.'),
+    SPLIT({
+      krish: [T(nPilot, 'hotel', ['pilot|You want to know about the President\'s flights? I fly them. I also have debts.', 'K|We pay debts.', 'pilot|Then I will tell you everything.'])],
+      aalok: [DR('airport', { text: 'Scout the airport perimeter', time: 260 })],
+      kushal: [HOLD('airport:1', 'Hack the airport fence cameras', 7, { prop: 'laptop' })],
+      niraj: [STEAL('motors', 'home_krish', 'van', { color: '#e8e8e8', text: 'Steal an airport catering van', label: 'catering van' })],
+    }),
+  ]),
+  m('a02', 8, 'Uniform', 'home_krish', 'Get City Guard uniforms and passes.', [
+    CHASE('armybase', 'police', { vtype: 'van', color: '#4a5a3a', text: 'Stop the army laundry van', hp: 120 }),
+    LOOT('police:1', 4, 0, { label: 'Take the uniforms', prop: 'bag' }),
+    CARF('army', 2, { text: 'The van had an escort!' }),
+  ]),
+  m('a03', 8, 'Hangar Teen', 'home_krish', 'Recon of hangar three — at the same time as a distraction.', [
+    SPLIT({
+      krish: [F('airport:2', 'army', 4, { text: 'Silence the guard post' })],
+      aalok: [HOLD('airport', 'Copy the hangar access codes', 8, { prop: 'laptop' })],
+      kushal: [HOLD('airport:1', 'Plant a tracker on the gold plane', 7, { prop: 'box' })],
+      niraj: [DR('toll', { text: 'Start a decoy chase on the ring highway', wanted: 2 }), ESC(2)],
+    }),
+  ]),
+  m('a04', 8, 'General Adhikari', 'home_krish', 'The army general guarding the gold.', [
+    TAIL(nGeneral, 'armybase', 'hall', { text: 'Follow General Adhikari to Nagar Bhawan' }),
+    T(nAide, 'hall', ['aide|The general reports the airport is "impossible". The President laughs.', 'K|Tell him we said thank you for the schedule.']),
+    AMB('home_krish', 'army', 2, { text: 'Get back to the hideout' }),
+  ]),
+  m('a05', 8, 'Hawai Adda Heist', 'home_krish', 'Rob the President\'s gold plane at the airport.', [
+    Sx({ time: 4 * 60 + 30 }, 'K|Uniforms on. Kushal, cameras. Niraj, the van. Aalok, with me. Nobody stops until the van is full.', 'N|Last time I say it: momo after this.'),
+    AMB('airport', 'army', 2, { text: 'Drive the catering van into the airport' }),
+    F('airport:2', 'army', 5, { text: 'Take out the hangar guards' }),
+    HOLD('airport', 'Open the plane\'s cargo hold', 10, { prop: 'safe', alarm: { wanted: 4, faction: 'army', n: 6, text: 'The whole City Guard is coming!' }, alarmAt: 0.3 }),
+    LOOT('airport', 6, 15000, { label: 'Load the gold bars', prop: 'box', spread: 8 }),
+    CARF('army', 3, { text: 'Army trucks block the runway — fight!' }),
+    ESC(4, { text: 'Escape the airport' }),
+  ], { money: 12000, unlock: 'sniper', give: { sniper: 20 } }),
+  m('a06', 8, 'Runway Chase', 'farm', 'General Adhikari comes for the gold himself.', [
+    ESCORT('farm', 'cabin', { label: 'gold truck', vtype: 'truck', faction: 'army', cars: 4, every: 12, text: 'Protect the gold truck up to the hills' }),
+  ], { money: 3000 }),
+  m('a07', 8, 'Pahad Ma Lukaune', 'cabin', 'Hide the gold all over the valley.', [
+    SPLIT({
+      krish: [DR('quarry', { text: 'Bury a share at the old quarry' }), HOLD('quarry', 'Hide the gold', 5, { prop: 'box' })],
+      aalok: [DR('village', { text: 'Give a share to Gaunbesi village' }), T(nElder, 'village', ['elder|Gold? For our school roof? …Chaar Bhai, you are strange gangsters.', 'A|We are from a galli too, Ba.'])],
+      kushal: [HOLD('bank', 'Launder a share through the bank', 8, { prop: 'laptop' })],
+      niraj: [DR('harbour', { text: 'Send a share across the lake' }), T(nBoatman, 'harbour', ['boatman|It is safe with us. The lake keeps secrets.'])],
+    }),
+  ]),
+  m('a08', 8, 'Adhikari', 'home_krish', 'Take out General Adhikari.', [
+    AMB('armybase', 'army', 2, { text: 'Drive to the army base' }),
+    F('armybase', 'army', 6, { text: 'Break through the gate' }),
+    K('armybase', 'General Adhikari', 'army', { guards: 5, flee: 'suv', bossWeapon: 'rifle', hp: 240, text: 'Take out General Adhikari' }),
+    ESC(4),
+  ], { money: 5000 }),
+  m('a09', 8, 'Army ko Hathiyar', 'home_krish', 'Empty the City Guard armoury.', [
+    SPLIT({
+      krish: [F('armybase:1', 'army', 6, { text: 'Hold the armoury door' })],
+      aalok: [LOOT('armybase:2', 4, 0, { label: 'Take rifle crates', prop: 'box' })],
+      kushal: [HOLD('armybase', 'Disable the base radio', 8, { prop: 'laptop' })],
+      niraj: [STEAL('armybase:2', 'workshop', 'truck', { color: '#4a5a3a', text: 'Drive out an armoured truck', label: 'army truck' })],
+    }),
+    ESC(3),
+  ], { give: { rifle: 120 } }),
+  m('a10', 8, 'Kunwar ko Chetawani', 'home_krish', 'The President speaks to Chaar Bhai directly.', [
+    T(nAide, 'hall', ['aide|The President will see you now. Alone.'], { role: 'krish' }),
+    S('K|…So. The great Rudra Pratap Kunwar.', 'Kunwar|You stole my gold, my jail, my lake and my roads. Impressive, for a boy from Galli No. 7.', 'K|We took back what you stole first.', 'Kunwar|Tomorrow the army goes into every galli in this city. Every one. Unless you leave Mahanagar tonight.', 'K|Then we will see you tomorrow, Mr. President.'),
+    CARF('army', 3, { text: 'Kunwar\'s guards attack as you leave!' }),
+  ]),
+];
+
+// ───────────── extra missions for chapters 9 and 10 ─────────────
+const CH9X = [
+  m('x01', 9, 'Tower ko Aankha', 'home_krish', 'Spy on Kunwar Tower in the CBD.', [
+    SPLIT({
+      krish: [DR('cbdtower', { text: 'Scout Kunwar Tower' }), F('cbdtower:1', 'seth', 4, { text: 'Deal with the tower\'s street guards' })],
+      aalok: [T(nLawyer, 'cbdtower', ['lawyer|Kunwar keeps the city\'s secret accounts on the top floor server. Everyone knows. Nobody dares.'])],
+      kushal: [HOLD('cbdtower:2', 'Tap the tower\'s fibre line', 8, { prop: 'laptop' })],
+      niraj: [STEAL('cbdtower:1', 'workshop', 'sports', { color: '#c8c8c8', text: 'Steal a guard\'s sports car', label: 'silver sports car' })],
+    }),
+  ]),
+  m('x02', 9, 'Kunwar Tower', 'workshop', 'Raid Kunwar Tower for the President\'s secret accounts.', [
+    AMB('cbdtower', 'seth', 2, { text: 'Drive into the CBD' }),
+    F('cbdtower', 'seth', 6, { waves: [6, 6], text: 'Take the tower lobby' }),
+    HOLD('cbdtower', 'Download the secret accounts', 12, { prop: 'laptop', alarm: { wanted: 4, faction: 'swat', n: 5 }, alarmAt: 0.3 }),
+    CARF('swat', 3, { text: 'Armed police surround the tower!' }),
+    ESC(4),
+  ], { turf: 'cbdtower', money: 6000 }),
+];
+const CH10X = [
+  m('y01', 10, 'Galli Galli', 'home_krish', 'The army enters the gallis. The gallis fight back.', [
+    SPLIT({
+      krish: [DEF('teashop', 50, 'army', { text: 'Defend Galli No. 7', n: 3, every: 8, max: 6 })],
+      aalok: [DEF('market', 50, 'army', { text: 'Defend Asan Tole', n: 3, every: 8, max: 6 })],
+      kushal: [DEF('suburbs', 50, 'army', { text: 'Defend Uttar Nagar Chowk', n: 3, every: 8, max: 6 })],
+      niraj: [DEF('bazaar', 50, 'army', { text: 'Defend the Highway Bazaar', n: 3, every: 8, max: 6 })],
+    }),
+  ]),
+  m('y02', 10, 'Quarry Ambush', 'home_krish', 'Ambush the army column at the old quarry.', [
+    AMB('quarry', 'army', 2, { text: 'Drive to the old quarry' }),
+    DES('quarry', 'truck', 3, { guards: 6, faction: 'army', text: 'Destroy the army column', label: 'army trucks' }),
+    F('quarry:1', 'army', 5, { text: 'Finish the column' }),
+  ], { turf: 'quarry' }),
+  m('y03', 10, 'Army Base', 'home_krish', 'Capture the City Guard army base.', [
+    AMB('armybase', 'army', 3, { text: 'Lead the crew to the army base' }),
+    F('armybase', 'army', 6, { waves: [6, 7, 7], boss: 'Colonel Thapa', text: 'Capture the army base' }),
+    DEF('armybase', 45, 'army', { text: 'Hold the base against the counter-attack', n: 3, every: 7, max: 7, r: 120 }),
+  ], { turf: 'armybase', money: 8000 }),
+  m('y04', 10, 'Hawai Adda Kabja', 'armybase', 'Close the airport so Kunwar cannot flee.', [
+    SPLIT({
+      krish: [F('airport', 'army', 6, { text: 'Take the terminal' })],
+      aalok: [HOLD('airport:1', 'Block the runway with trucks', 7, { prop: 'box' })],
+      kushal: [HOLD('airport:2', 'Take over the control tower', 8, { prop: 'laptop' })],
+      niraj: [DES('airport', 'suv', 3, { text: 'Destroy Kunwar\'s escape cars', label: 'escape cars', guards: 3, faction: 'army' })],
+    }),
+  ], { turf: 'airport' }),
+  m('y05', 10, 'Toll Bandh', 'home_krish', 'Seal the highways out of the city.', [
+    SPLIT({
+      krish: [F('toll', 'army', 5, { text: 'Seal the toll plaza' })],
+      aalok: [F('bazaar', 'army', 5, { text: 'Seal the Highway Bazaar road' })],
+      kushal: [HOLD('warehouse2', 'Block the freight yard gates', 7, { prop: 'box' })],
+      niraj: [CHASE('toll', 'bazaar', { vtype: 'suv', color: '#1c1c22', text: 'Stop Kunwar\'s minister fleeing the city', hp: 150 })],
+    }),
+  ]),
+  m('y06', 10, 'Last Night', 'home_krish', 'The night before the end.', [
+    Sx({ time: 22 * 60 }, 'U|Tomorrow, either we are kings or we are in the river.', 'N|I vote kings. Kings eat better.', 'A|Whatever happens… thank you. For Kalo Pani.', 'K|Chaar Bhai. Always.'),
+    GO('teashop', { text: 'Drink one last chiya at Didi\'s', all: true, r: 14 }),
+    S('didi|Four chiya. On the house. Come back tomorrow, babu haru. All four.'),
+  ]),
+  m('y07', 10, 'Mantri Mandal', 'home_krish', 'Take out Kunwar\'s cabinet before they can run.', [
+    SPLIT({
+      krish: [K('cbdtower', 'Home Minister Karki', 'seth', { guards: 5, flee: 'suv', bossWeapon: 'smg', hp: 170, text: 'Take out Home Minister Karki at Kunwar Tower' })],
+      aalok: [K('hotel', 'Police Chief Gurung', 'swat', { guards: 4, bossWeapon: 'rifle', hp: 170, text: 'Take out the new police chief at the casino' })],
+      kushal: [HOLD('news', 'Broadcast Kunwar\'s secret accounts to the whole city', 10, { prop: 'laptop', alarm: { faction: 'swat', n: 4 }, alarmAt: 0.4 })],
+      niraj: [CHASE('airport', 'toll', { vtype: 'sports', color: '#c8c8c8', text: 'Stop the finance minister racing for the border', hp: 130 })],
+    }),
+    S('N|The whole city saw the accounts on TV. People are on the streets!', 'K|Then tomorrow they will see the end of Kunwar.'),
+  ]),
+  m('y08', 10, 'Sahar Uthyo', 'square', 'The city rises with Chaar Bhai.', [
+    SPLIT({
+      krish: [DEF('square', 50, 'army', { text: 'Protect the crowd at Durbar Chowk', n: 3, every: 8, max: 7 })],
+      aalok: [ESCORT('police', 'square', { label: 'Guard captain\'s truck', vtype: 'truck', faction: 'army', cars: 3, text: 'Bring Captain Rawal\'s soldiers to the square' })],
+      kushal: [HOLD('hospital', 'Keep the city power on for the hospital', 8, { prop: 'box' })],
+      niraj: [CARF('army', 3, { text: 'Take out the army cars heading for the crowd' })],
+    }),
+    S('gcap|My men stand with the people now. Kunwar has only his palace guard left.', 'K|Then we go to the palace.'),
+  ]),
+];
+
+const ch = (list, c) => list.map(x => ({ ...x, ch: c }));
+export const MAIN = [
+  ...ch(OLD.slice(0, 10), 1), ...ch(OLD.slice(10, 20), 2), ...ch(HW, 3), ...ch(OLD.slice(20, 30), 4), ...ch(OLD.slice(30, 40), 5),
+  ...ch(JAIL, 6), ...ch(LAKE, 7), ...ch(AIR, 8), ...ch([...OLD.slice(40, 48), ...CH9X], 9), ...ch([...CH10X, ...OLD.slice(48, 50)], 10),
+];
+MAIN.forEach((x, i) => { x.id = 'm' + String(i + 1).padStart(3, '0'); });
+
 export const SIDE = [
-  m('s01', 1, 'Where is Bhote?', 'park', 'Find a lost dog for a child.', [
-    T(npc('kid', 'Little Aarav', { height: 0.7 }), 'park', ['kid|Bhote ran away! He is brown with one white ear!']),
-    C('park', ['ev_lost_dog'], { hidden: true, spread: 30, text: 'Search Shanti Park for Bhote' }),
-    S('kid|Bhote! Thank you thank you!'),
-  ], { side: true }),
-  m('s02', 2, 'Momo Rush', 'teashop', 'A timed delivery run.', [
-    T(nDidi, 'teashop', ['Didi|Hotel needs forty plates of momo, hot! Go go go!']),
-    D('hotel', { time: 140, text: 'Deliver momo to Hotel Himshikhar (2:20)' }),
-  ], { side: true }),
-  m('s03', 2, 'Photo Contest', 'news', 'Photograph Deurali landmarks.', [
-    T(nArchivist, 'news', ['archivist|Our photo contest needs the temple, the bridge and the statue. Interested?']),
-    P('temple', 'the pagoda', { r: 40 }), P('bridge', 'the river bridge', { r: 40 }), P('square', 'the statue', { r: 40 }),
-  ], { side: true }),
-  m('s04', 3, 'Factory Ghost', 'factory', 'Kids say the factory is haunted.', [
-    O('factory', 8, { inside: true, r: 15, time: 23 * 60, text: 'Wait for the ghost' }),
-    C('factory', ['ev_ghost_tape'], { hidden: true, inside: true, spread: 8, text: 'Find the source of the noise' }),
-    S('U|A cassette player and a fan. Teenagers. Science wins again.'),
-  ], { side: true }),
-  m('s05', 4, 'Mountain Rescue', 'cabin', 'A hiker is stranded.', [
-    T(npc('hiker', 'Tired hiker', { cap: '#c83030' }), 'cabin', ['hiker|My ankle! Can you drive me to the hospital?'], { inside: false }),
-    D('hospital', { time: 300, text: 'Drive the hiker to Bir Memorial Hospital (5:00)' }),
-  ], { side: true }),
-  m('s06', 5, 'Tea Shop Gossip', 'teashop', 'Settle a neighbourhood argument.', [
-    T(nDidi, 'teashop', ['Didi|Two neighbours fighting over a parking spot. Talk sense into them?']),
-    CH('Who gets the spot?', [{ t: 'The nurse who works nights.', set: { side_nurse: true } }, { t: 'Split days: odd and even.', set: { side_split: true } }]),
-    S('Didi|Wah! Free chiya for a week.'),
-  ], { side: true }),
+  m('s01', 1, 'Chop Shop Order', 'workshop', 'Bijay needs a car.', [STEAL('mall', 'workshop', 'sedan', { color: '#8a1a1a', text: 'Steal the red sedan for Bijay', label: 'red sedan' })], { side: true, money: 600 }),
+  m('s02', 1, 'Hafta Collection', 'market', 'Collect from a shop that won\'t pay.', [F('market:3', 'street', 4, { text: 'Teach the troublemakers a lesson' })], { side: true, money: 500 }),
+  m('s03', 1, 'Momo Run', 'teashop', 'Didi\'s momo order across town — hot!', [DR('hospital', { text: 'Deliver the momo to the hospital before it gets cold', time: 90 })], { side: true, money: 400 }),
+  m('s04', 2, 'Hathiyar Delivery', 'lab', 'Deliver guns for Thapa Dai — fast.', [DR('dhaba', { text: 'Deliver Thapa\'s guns to the dhaba', time: 140 })], { side: true, money: 900 }),
+  m('s05', 2, 'Biker Gang', 'buspark', 'A rival biker gang is causing trouble.', [DES('square', 'bike', 3, { guards: 3, faction: 'street', text: 'Wreck the biker gang\'s bikes', label: 'bikes' })], { side: true, money: 900 }),
+  m('s06', 2, 'Street Race: Ring Road', 'motors', 'Race the ring road.', [DR('fuel', { text: 'Race to the fuel depot', time: 75, r: 20 }), DR('dhaba', { text: 'Race to the dhaba', time: 95, r: 20 })], { side: true, money: 1200 }),
+  m('s07', 3, 'Casino ko Rin', 'hotel', 'A gambler owes the crew money.', [K('bar', 'Lucky Raju', 'street', { guards: 2, flee: 'sedan', text: 'Make Lucky Raju pay' })], { side: true, money: 1500 }),
+  m('s08', 3, 'Highway Robbers', 'bazaar', 'Robbers hit trucks on the south highway.', [CARF('street', 3, { text: 'Hunt the robber cars' })], { side: true, money: 2000 }),
+  m('s09', 3, 'Truck Delivery', 'warehouse2', 'Deliver a truck to the airport — under fire.', [AMB('airport', 'street', 2, { text: 'Drive the truck to the airport' })], { side: true, money: 1800 }),
+  m('s10', 4, 'Hit List: Enforcer', 'teashop', 'Remove a Syndicate enforcer.', [K('temple', 'Enforcer Gurung', 'seth', { guards: 4, bossWeapon: 'shotgun', text: 'Take out Enforcer Gurung' })], { side: true, money: 2500 }),
+  m('s11', 4, 'ATM Spree', 'bank', 'Hack ATMs across the city before the police notice.', [HOLD('bank', 'Hack the ATM', 5, { prop: 'laptop', money: 600 }), HOLD('mall', 'Hack the ATM', 5, { prop: 'laptop', money: 600 }), HOLD('buspark', 'Hack the ATM', 5, { prop: 'laptop', money: 600, alarm: { wanted: 2 } }), ESC(2)], { side: true, money: 800 }),
+  m('s12', 4, 'Rampage: Docks', 'cargo', 'Clear the docks of Syndicate thugs.', [F('cargo', 'seth', 5, { waves: [5, 6, 6], text: 'Rampage! Clear the docks' })], { side: true, money: 2200 }),
+  m('s13', 5, 'Armoured Van', 'bank', 'Hit a bank van between branches.', [CHASE('bank', 'suburbs', { vtype: 'van', color: '#c8c8c0', text: 'Stop the armoured van', hp: 180 }), LOOT('suburbs:1', 4, 4000, { label: 'Grab the cash', prop: 'bag' }), ESC(3)], { side: true, money: 1500 }),
+  m('s14', 5, 'Protection', 'mall', 'Guard Hari Kaka\'s new mall shop.', [DEF('mall', 60, 'seth', { text: 'Protect the shop', n: 2, every: 9, max: 5 })], { side: true, money: 2000 }),
+  m('s15', 5, 'Bounty: Pickpocket', 'park', 'Catch the man who robbed Kale.', [K('suburbs', 'Pickpocket Suraj', 'street', { guards: 1, flee: 'bike', text: 'Catch Pickpocket Suraj' })], { side: true, money: 1500 }),
+  m('s16', 6, 'Prison Transport', 'police', 'Free a friend from a prison bus.', [CHASE('police', 'jail', { vtype: 'bus', color: '#2b3d6b', text: 'Stop the prison bus', hp: 220 }), F('jail:2', 'police', 4, { text: 'Deal with the guards' }), ESC(3)], { side: true, money: 2500 }),
+  m('s17', 6, 'Forest Hunters', 'forest', 'Poachers are shooting at villagers.', [F('forest', 'street', 6, { text: 'Drive the poachers out of the forest' })], { side: true, money: 2000 }),
+  m('s18', 7, 'Lake Smugglers', 'harbour', 'Smugglers use the lake road.', [CARF('seth', 3, { text: 'Stop the smuggler cars' })], { side: true, money: 2500 }),
+  m('s19', 7, 'Escort: Fish Market', 'harbour', 'Bring the boatmen\'s catch to the city.', [ESCORT('harbour', 'market', { label: 'fish truck', vtype: 'truck', faction: 'seth', cars: 2, text: 'Protect the fish truck to Asan Tole' })], { side: true, money: 2200 }),
+  m('s20', 8, 'Airport Cargo', 'airport', 'Steal electronics from airport cargo.', [STEAL('airport:1', 'workshop', 'van', { color: '#e8e8e8', text: 'Steal the cargo van', label: 'cargo van', guards: 3, faction: 'guard', clean: true })], { side: true, money: 3000 }),
+  m('s21', 8, 'Street Race: Highway', 'toll', 'The big highway race.', [DR('airport', { text: 'Race to the airport', time: 150, r: 25 }), DR('quarry', { text: 'Race to the quarry', time: 230, r: 25 })], { side: true, money: 3500 }),
+  m('s22', 9, 'Rampage: CBD', 'cbdtower', 'Kunwar\'s private security in the CBD.', [F('cbdtower:1', 'seth', 6, { waves: [6, 6], text: 'Rampage! Clear Kunwar\'s security' }), ESC(3)], { side: true, money: 3000 }),
+  m('s23', 9, 'Hit List: Minister', 'hall', 'Kunwar\'s finance minister.', [K('hotel', 'Minister Basnet', 'seth', { guards: 5, flee: 'suv', bossWeapon: 'smg', hp: 160, text: 'Take out Minister Basnet' }), ESC(3)], { side: true, money: 4000 }),
+  m('s24', 10, 'Army Patrols', 'square', 'Clear army patrols from the old city.', [CARF('army', 3, { text: 'Take out the army patrol cars' })], { side: true, money: 3500 }),
+  m('s25', 10, 'Galli ko Utsav', 'teashop', 'Throw a festival for Galli No. 7.', [LOOT('square', 4, 0, { label: 'Set up festival stalls', prop: 'box', text: 'Set up the festival in Durbar Chowk' }), DEF('square', 45, 'army', { text: 'Keep the festival safe', n: 2, every: 10, max: 4 })], { side: true, money: 2000 }),
 ];

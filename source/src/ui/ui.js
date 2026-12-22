@@ -1,20 +1,26 @@
-// SECTION C — all menus, HUD, map, journal, case board, lab, settings,
+// MAHANAGAR — all menus, HUD, map, journal, case board, lab, settings,
 // touch controls and gamepad menu navigation. Every button does something.
+import { tr } from '../game/story_ne.js';
+import { devOn, redeem } from '../game/dev.js';
 import * as THREE from 'three';
 import { G, GAME_TITLE, GAME_VERSION, local } from '../core/ctx.js';
 import { Input } from '../core/input.js';
 import { Audio } from '../core/audio.js';
 import { saveSettings, applyPreset, PRESETS, DEFAULT_BINDS, defaultSettings, recommendPreset } from '../core/settings.js';
-import { saveAll, newCampaign, hasCampaign, exportSave, importSave, deleteSlot, loadAll } from '../core/save.js';
+import { newProfile } from '../core/save.js';
+import { saveAll, newCampaign, hasCampaign, exportSave, importSave, deleteSlot, loadAll, SLOTS, slotName, activeSlot, setActiveSlot } from '../core/save.js';
 import { esc, rng } from '../core/util.js';
 import { CHARACTERS, CHAR, OUTFITS, xpForLevel } from '../actors/characters.js';
 import { Human } from '../actors/human.js';
 import { RealHuman, realHumansReady } from '../actors/realhuman.js';
 import { VTYPES } from '../vehicles/vehicles.js';
 import { POIS, POI, REGIONS, LINES, MOUNTAIN_ROAD, RIVER_Z, WORLD_SIZE } from '../world/world.js';
+import { OUTER_POIS, DISTRICTS, GL, HALF, districtAt } from '../world/outer.js';
+const ALLPOIS = [...POIS, ...OUTER_POIS];
 import { Interact } from '../game/interaction.js';
 import { Dialogue } from '../game/dialogue.js';
-import { EVIDENCE, MAIN, SIDE } from '../game/story.js';
+import { EVIDENCE, MAIN, SIDE, CHAPTERS } from '../game/story.js';
+import { Combat, WEAPONS, WEAPON_ORDER } from '../game/combat.js';
 import { Cam } from '../actors/actor.js';
 import { Route } from '../game/route.js';
 
@@ -23,8 +29,8 @@ const h = (html) => { const t = document.createElement('template'); t.innerHTML 
 const keyName = (c) => (c || '').replace(/^Key/, '').replace(/^Digit/, '').replace('Left', ' L').replace('Right', ' R').replace('Escape', 'Esc').replace('Space', 'Space');
 const startSession = (o) => G.startSession(o), endSession = (r) => G.endSession(r); // bound in main.js
 
-const ENDINGS = { justice: ['JUSTICE', 'Krish chose the truth — all of it.'], shadow: ['SHADOW', 'Diyo stays in the dark. Niraj does not.'], family: ['FAMILY', 'Some accounts you carry forever.'] };
-const TIPS = ['Tip: press V to switch between third-person and first-person.', 'Tip: AI teammates take over any character no human is playing.', 'Tip: Krish spots hidden evidence from further away.', 'Tip: the case board is in the Police HQ — or press C.', 'Tip: press Tab for your phone: call your car, regroup the team.', 'Tip: Nepal drives on the left. So does Deurali.'];
+const ENDINGS = { raja: ['MAHANAGAR KO RAJA', 'Four boys from Galli No. 7 now run the whole city. Chaar Bhai — forever.'] };
+const TIPS = ['Tip: press V to switch between third-person and first-person.', 'Tip: AI teammates take over any character no human is playing.', 'Tip: Krish spots hidden evidence from further away.', 'Tip: the case board is in the Police HQ — or press C.', 'Tip: press Tab for your phone: call your car, regroup the team.', 'Tip: Nepal drives on the left. So does Mahanagar.'];
 
 export const UI = {
   stack: [], portraits: {}, hudT: 0, toastQ: [],
@@ -36,32 +42,39 @@ export const UI = {
       <canvas id="minimap" width="190" height="190"></canvas><div id="clock"></div>
       <div id="prompt" class="hidden"></div><div id="hint"></div><div id="bark"></div>
       <div id="speedo" class="hidden"></div><div id="mp" class="hidden"></div>
-      <div id="subs" class="hidden"></div><div id="toasts"></div></div>`));
+      <div id="subs" class="hidden"></div><div id="toasts"></div>
+      <div id="xhair"><i></i><b id="hitm"></b></div><div id="vitals"><div class="bar hp"><i id="hpB"></i></div><div class="bar ar"><i id="arB"></i></div></div>
+      <div id="weap"></div><div id="wanted"></div><div id="crew"></div><div id="downed" class="hidden"><h2>BEHOSH</h2><p id="downT"></p></div><div id="hurt"></div></div>`));
     root.appendChild(h('<div id="flash"></div>')); root.appendChild(h('<div id="fade"></div>'));
     this.hud = $('#hud'); this.mini = $('#minimap').getContext('2d');
     $('#subs').addEventListener('click', (e) => { if (e.target.closest('.skip')) Dialogue.skip(); else Dialogue.advance(); });
     G.events.on('toast', (t) => this.toast(t));
     G.events.on('hint', (t) => { $('#hint').textContent = t; clearTimeout(this._hint); this._hint = setTimeout(() => $('#hint').textContent = '', 1200); });
-    G.events.on('bark', (id, t) => { this.bark(`${CHAR[id].short}: "${t}"`, CHAR[id].color); Audio.speak(id, t, { bark: true }); });
+    G.events.on('bark', (id, t) => { t = tr(t); const c = CHAR[id]; this.bark(`${c ? c.short : Dialogue.speakerName(id)}: "${t}"`, c ? c.color : '#ffe9b0'); Audio.speak(c ? id : 'npc', t, { bark: true }); });
     G.events.on('npcSay', (n, t) => { const me = local(); if (!me || n.pos.distanceTo(me.pos) > 18) return; this.bark(`Passer-by: "${t}"`, '#cfc8b8'); if (G.settings.npcVoices) Audio.speak('npc', t, { ...n.voice, bark: true, slot: 4 + (n.voice.pitch * 10 | 0) }); });
+    G.events.on('enemySay', (name, t) => { this.bark(`${name}: "${t}"`, '#ff8a7a'); if (G.settings.npcVoices) Audio.speak('npc', t, { pitch: 0.8, rate: 1.1, bark: true, slot: 9 }); });
     G.events.on('npcTalk', (n, lines) => this.localTalk('Passer-by', lines, n));
     G.events.on('chatter', (t) => this.bark(`Passer-by: "${t}"`, '#cfc8b8'));
     G.events.on('dialogue', (line) => this.subtitle(line));
     G.events.on('evidence', (ev) => { const e = EVIDENCE[ev]; if (e) this.toast(`🗂 Evidence: ${e.name}`); });
     G.events.on('missionStart', (m) => this.toast(`Chapter ${m.ch} — ${m.title}`, true));
-    G.events.on('missionComplete', (m, r) => { this.toast(`✔ ${m.title} — +${r.xp} XP, +Rs ${r.money}`, true); if (G.campaign.ending && (m.id === 'm50')) setTimeout(() => this.open('ending'), 2500); });
+    G.events.on('missionComplete', (m, r) => { this.toast(`✔ ${m.title} — +${r.xp} XP, +Rs ${r.money}`, true); if (G.campaign.ending && (m.id === MAIN[MAIN.length - 1].id)) setTimeout(() => this.open('ending'), 2500); });
     G.events.on('missionFail', (t) => this.toast('✖ ' + t + ' Retrying…', true));
     G.events.on('flash', () => { const f = $('#flash'); f.style.opacity = 0.8; setTimeout(() => f.style.opacity = 0, 120); });
     G.events.on('fade', (s) => { const f = $('#fade'); f.style.opacity = 1; setTimeout(() => f.style.opacity = 0, s * 1000); });
     G.events.on('openUI', (kind, s, cb) => this.open(kind, { s, cb }));
     G.events.on('settings', () => document.documentElement.style.setProperty('--ui', G.settings.uiScale));
+    G.events.on('hitmark', (kill) => { const m = $('#hitm'); m.className = kill ? 'kill' : 'hit'; clearTimeout(this._hm); this._hm = setTimeout(() => m.className = '', 160); });
+    G.events.on('hurt', () => { const h = $('#hurt'); h.style.opacity = 0.55; clearTimeout(this._hu); this._hu = setTimeout(() => h.style.opacity = 0, 180); });
+    G.events.on('wanted', (n, up) => { if (up) this.toast(n === 1 ? '★ The police are after you' : `${'★'.repeat(n)} Wanted level ${n}`); });
+    G.events.on('respawned', () => {});
     this.buildTouch();
     addEventListener('pointerdown', () => { Audio.init(); Audio.resume(); }, { once: false });
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !this.stack.length && Input.lastDevice === 'keyboard') this.open('pause'); });
   },
   loading(text, p) {
     let l = $('.loading');
-    if (!l) { l = h(`<div class="loading"><div class="title" style="font-size:3.2em">SECTION <b>C</b></div><div class="bar"><i></i></div><div class="dim small" id="ltext"></div><div class="dim small" style="position:absolute;bottom:24px">${TIPS[Math.floor(Math.random() * TIPS.length)]}</div></div>`); this.root.appendChild(l); }
+    if (!l) { l = h(`<div class="loading"><div class="title" style="font-size:3.2em">MAHA<b>NAGAR</b></div><div class="bar"><i></i></div><div class="dim small" id="ltext"></div><div class="dim small" style="position:absolute;bottom:24px">${TIPS[Math.floor(Math.random() * TIPS.length)]}</div></div>`); this.root.appendChild(l); }
     $('#ltext').textContent = text; $('.bar > i', l).style.width = (p * 100) + '%';
     if (p >= 1) setTimeout(() => l.remove(), 300);
   },
@@ -77,12 +90,12 @@ export const UI = {
 
   mainMenu() {
     this.clearScreens(); this.hud.classList.add('hidden'); this.showTouch(false); G.inMenu = true;
-    const has = hasCampaign('private'), c = G.saveData.campaigns.private;
+    const has = hasCampaign(), c = G.saveData.campaigns[activeSlot()];
     const el = h(`<div class="screen mm" style="justify-content:flex-start;padding-left:8vw;background:linear-gradient(90deg,rgba(0,0,0,0.85),rgba(0,0,0,0.1))">
-      <div class="menu"><div class="title" style="font-size:3.4em;margin-bottom:0.1em">SECTION <b>C</b></div>
-      <div class="dim small" style="margin-bottom:1.2em;letter-spacing:0.2em">A DEURALI CRIME THRILLER · v${GAME_VERSION}</div>
-      ${has ? `<button data-a="continue" class="primary">Continue <span class="dim small">· Chapter ${MAIN[Math.min(c.mission, MAIN.length - 1)].ch}, mission ${Math.min(c.mission + 1, MAIN.length)}/${MAIN.length}</span></button>` : ''}
-      <button data-a="new">New Game</button><button data-a="story">Story Mode</button><button data-a="mp">Multiplayer</button>
+      <div class="menu"><div class="title" style="font-size:3.4em;margin-bottom:0.1em">MAHA<b>NAGAR</b></div>
+      <div class="dim small" style="margin-bottom:1.2em;letter-spacing:0.2em">CHAAR BHAI · A CRIME EMPIRE STORY · v${GAME_VERSION}</div>
+      ${has ? `<button data-a="continue" class="primary">Continue <span class="dim small">· ${slotName(activeSlot())} · Chapter ${MAIN[Math.min(c.mission, MAIN.length - 1)].ch}, mission ${Math.min(c.mission + 1, MAIN.length)}/${MAIN.length}</span></button>` : ''}
+      <button data-a="new">New Game</button>${SLOTS.some(x => hasCampaign(x)) ? '<button data-a="load">Load Game</button>' : ''}<button data-a="story">Story Mode</button>${devOn() ? '<button data-a="dev">★ Mission Select</button>' : ''}<button data-a="mp">Multiplayer</button>
       <button data-a="private">Private Room</button><button data-a="public">Public Matchmaking</button>
       <button data-a="chars">Character Selection</button><button data-a="settings">Settings</button><button data-a="credits">Credits</button><button data-a="exit">Exit</button></div></div>`);
     this.root.appendChild(el);
@@ -90,9 +103,11 @@ export const UI = {
     this.focusFirst(el);
   },
   menuAction(a) {
-    const has = hasCampaign('private');
+    const has = hasCampaign();
+    if (a === 'load') return this.slotPicker('load');
+    if (a === 'dev') return this.missionSelect();
     if (a === 'continue') return this.charSelect({ title: 'Continue — choose your character', onPick: (ch) => this.soloStart(ch, false) });
-    if (a === 'new') return has ? this.confirm('Start a new story? Your current private campaign will be replaced.', () => this.charSelect({ title: 'New Game — choose your character', onPick: (ch) => this.soloStart(ch, true) })) : this.charSelect({ title: 'New Game — choose your character', onPick: (ch) => this.soloStart(ch, true) });
+    if (a === 'new') return this.slotPicker('new');
     if (a === 'story') return this.storyMode();
     if (a === 'mp') return this.mpMenu();
     if (a === 'private') return this.privateRoom();
@@ -100,12 +115,49 @@ export const UI = {
     if (a === 'chars') return this.charSelect({ title: 'Character Selection — your default protagonist', onPick: (ch) => { G.profile.lastChar = ch; saveAll(); this.pop(); this.toast(`${CHAR[ch].name} selected`); } });
     if (a === 'settings') return this.open('settings');
     if (a === 'credits') return this.open('credits');
-    if (a === 'exit') { this.push(this.screen(`<h2>Thanks for playing SECTION C</h2><p class="dim">Your progress is saved. You can close this browser tab now.</p><button data-b>Back to menu</button>`)); $('[data-b]', this.stack.at(-1).el).onclick = () => this.pop(); try { window.close(); } catch {} }
+    if (a === 'exit') { this.push(this.screen(`<h2>Thanks for playing MAHANAGAR</h2><p class="dim">Your progress is saved. You can close this browser tab now.</p><button data-b>Back to menu</button>`)); $('[data-b]', this.stack.at(-1).el).onclick = () => this.pop(); try { window.close(); } catch {} }
+  },
+  // ★ owner-only: play any mission. From the menu it starts the active save at that mission;
+  // in a game (host) it jumps the whole crew there, friends included.
+  missionSelect(inGame = false) {
+    if (!devOn()) return;
+    const c = G.saveData.campaigns[activeSlot()], cur = inGame ? G.campaign?.mission : c?.mission;
+    const rows = CHAPTERS.slice(1).map((name, i) => { const ch = i + 1, ms = MAIN.filter(m => m.ch === ch), ss = SIDE.filter(m => m.ch === ch);
+      return `<h3 style="margin:0.8em 0 0.3em">Chapter ${ch}: ${esc(name)}</h3><div class="msel">${ms.map(m => `<button data-m="${m.id}" ${MAIN.indexOf(m) === cur ? 'class="primary"' : ''}>${MAIN.indexOf(m) + 1}. ${esc(m.title)}</button>`).join('')}${ss.map(m => `<button data-m="${m.id}" class="side">Side: ${esc(m.title)}</button>`).join('')}</div>`; }).join('');
+    const el = this.push(this.screen(`<h2>★ Mission Select <span class="small dim">(only on this device)</span></h2>
+      <p class="small dim">${inGame ? 'Jumps the whole crew to the mission start. Earlier missions count as done.' : `Starts ${slotName(activeSlot())} at the mission you pick. Earlier missions count as done.`}</p>
+      <div style="max-height:60vh;overflow:auto">${rows}</div><button data-a="back">Back</button>`));
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
+      if (b.dataset.a === 'back') return this.pop();
+      const id = b.dataset.m; if (!id) return;
+      if (inGame) { G.missions.jumpTo(id); this.clearScreens(); return; }
+      this.charSelect({ title: 'Mission Select — choose your character', onPick: (ch) => { this.soloStart(ch, !hasCampaign()); setTimeout(() => G.missions?.jumpTo(id), 600); } });
+    });
+  },
+  slotInfo(x) {
+    const c = G.saveData.campaigns[x]; if (!c) return '<span class="dim">Empty</span>';
+    const p = x === 'private' ? G.saveData.profile : G.saveData.profiles?.[x];
+    return `Chapter ${MAIN[Math.min(c.mission, MAIN.length - 1)].ch} · mission ${Math.min(c.mission + 1, MAIN.length)}/${MAIN.length} · ${c.side.length}/${SIDE.length} side${p ? ` · Rs ${p.money.toLocaleString()}` : ''}${c.ending ? ' · finished' : ''}`;
+  },
+  // New Game / Load Game: five separate saves. A new game never erases another slot.
+  slotPicker(mode) {
+    const list = mode === 'load' ? SLOTS.filter(x => hasCampaign(x)) : SLOTS;
+    const el = this.push(this.screen(`<h2>${mode === 'load' ? 'Load Game' : 'New Game — choose a save slot'}</h2>
+      <p class="dim small">${mode === 'load' ? 'Each save has its own story, money and levels.' : 'Pick an empty slot to keep your other games. Picking a used slot replaces that save only.'}</p>
+      <div class="menu">${list.map(x => `<div class="row"><button data-s="${x}" ${x === activeSlot() ? 'class="primary"' : ''} style="flex:1;text-align:left"><b>${slotName(x)}</b> <span class="small">— ${this.slotInfo(x)}</span></button>${mode === 'load' ? `<button data-d="${x}" title="Delete">🗑</button>` : ''}</div>`).join('')}
+      <button data-a="back">Back</button></div>`));
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
+      if (b.dataset.a === 'back') return this.pop();
+      if (b.dataset.d) return this.confirm(`Delete ${slotName(b.dataset.d)} permanently?`, () => { deleteSlot(b.dataset.d); this.pop(); this.mainMenu(); });
+      const x = b.dataset.s; if (!x) return;
+      const go = () => { setActiveSlot(x); saveAll(); this.charSelect({ title: `${mode === 'load' ? 'Load' : 'New Game'} · ${slotName(x)} — choose your character`, onPick: (ch) => this.soloStart(ch, mode === 'new') }); };
+      if (mode === 'new' && hasCampaign(x)) this.confirm(`${slotName(x)} already has a game. Replace it? (Your other saves are not touched.)`, go); else go();
+    });
   },
   storyMode() {
-    const c = G.saveData.campaigns.private;
+    const c = G.saveData.campaigns[activeSlot()];
     const el = this.push(this.screen(`<h2>Story Mode</h2>
-      ${c ? `<p>Private campaign: Chapter <b>${MAIN[Math.min(c.mission, MAIN.length - 1)].ch}</b> · ${c.completed.length}/${MAIN.length} main missions · ${c.side.length}/${SIDE.length} side cases${c.ending ? ` · Ending: <b>${ENDINGS[c.ending]?.[0]}</b>` : ''}</p>` : '<p class="dim">No story started yet.</p>'}
+      ${c ? `<p>${slotName(activeSlot())}: Chapter <b>${MAIN[Math.min(c.mission, MAIN.length - 1)].ch}</b> · ${c.completed.length}/${MAIN.length} main missions · ${c.side.length}/${SIDE.length} side cases${c.ending ? ` · Ending: <b>${ENDINGS[c.ending]?.[0]}</b>` : ''}</p>` : '<p class="dim">No story started yet.</p>'}
       <div class="menu">${c ? '<button data-a="continue" class="primary">Continue story (solo)</button>' : ''}<button data-a="new">${c ? 'Restart story' : 'Begin story'} (solo)</button>
       <button data-a="export">Export save file</button><label class="row"><button data-a="import">Import save file</button><input type="file" accept=".json" class="hidden" id="imp"></label>
       ${c ? '<button data-a="del">Delete private campaign</button>' : ''}<button data-a="back">Back</button></div>`));
@@ -115,7 +167,7 @@ export const UI = {
       if (a === 'continue' || a === 'new') { this.pop(); this.menuAction(a); }
       if (a === 'export') exportSave();
       if (a === 'import') $('#imp', el).click();
-      if (a === 'del') this.confirm('Delete the private campaign permanently?', () => { deleteSlot('private'); this.pop(); this.mainMenu(); });
+      if (a === 'del') this.confirm(`Delete ${slotName(activeSlot())} permanently?`, () => { deleteSlot(activeSlot()); this.pop(); this.mainMenu(); });
     });
     $('#imp', el).onchange = (e) => { const f = e.target.files[0]; if (f) importSave(f, (ok) => { this.toast(ok ? 'Save imported' : 'Invalid save file'); if (ok) this.mainMenu(); }); };
   },
@@ -126,11 +178,14 @@ export const UI = {
   soloStart(ch, fresh) {
     this.clearScreens();
     G.isHost = true; G.net = null;
-    let c = fresh || !hasCampaign('private') ? newCampaign() : G.saveData.campaigns.private;
-    if (fresh) { c.time = 6 * 60 + 15; c.pos = null; G.saveData.campaigns.private = c; }
+    const slot = activeSlot(); setActiveSlot(slot);
+    if (fresh) { G.saveData.profiles ||= {}; if (slot === 'private') G.saveData.profile = newProfile(); else G.saveData.profiles[slot] = newProfile(); setActiveSlot(slot); }
+    let c = fresh || !hasCampaign(slot) ? newCampaign() : G.saveData.campaigns[slot];
+    if (fresh) { c.time = 6 * 60 + 15; c.pos = null; }
+    G.saveData.campaigns[slot] = c;
     const asg = {}; for (const x of CHARACTERS) asg[x.id] = x.id === ch ? 'local' : 'ai';
-    startSession({ campaign: c, slot: 'private', assignments: asg });
-    if (fresh) setTimeout(() => this.toast('Go to Ratna Square (yellow marker) to begin.', true), 1500);
+    startSession({ campaign: c, slot, assignments: asg });
+    if (fresh) setTimeout(() => this.toast('Go to the yellow marker on the map to start the first mission. Your crew follows you.', true), 1500);
   },
 
   // ---- portraits rendered once with an offscreen renderer
@@ -191,12 +246,12 @@ export const UI = {
       const humans = L.players.filter(p => p.connected), mode = ['', 'Solo', 'Duo', 'Trio', 'Squad'][humans.length];
       const byChar = Object.fromEntries(L.players.filter(p => p.connected).map(p => [p.char, p]));
       box.innerHTML = `<h2>${L.isPublic ? 'Public room' : 'Private room'} <span class="tag">${mode} · ${humans.length}/4 players</span></h2>
-        <div class="row"><span class="dim">Room code</span><b style="font-size:2em;letter-spacing:0.3em;color:var(--acc2)">${esc(L.code)}</b><button data-copy>Copy</button><span class="dim small">Share this code with friends. They open SECTION C → Multiplayer → Join with code.</span></div>
+        <div class="row"><span class="dim">Room code</span><b style="font-size:2em;letter-spacing:0.3em;color:var(--acc2)">${esc(L.code)}</b><button data-copy>Copy</button><span class="dim small">Share this code with friends. They open MAHANAGAR → Multiplayer → Join with code.</span></div>
         <div class="grid chars" style="margin-top:1em">${CHARACTERS.map(c => { const p = byChar[c.id]; return `<div class="card ${mine?.char === c.id ? 'sel' : ''}" data-c="${c.id}"><img src="${this.portrait(c.id)}"><h3 style="color:${c.color};margin:0.4em 0 0">${c.short}</h3><div class="small dim">${c.role}</div>
           <div class="small" style="margin-top:0.4em">${p ? `👤 ${esc(p.name)}${p.host ? ' (host)' : ''} · ${p.ready ? '<b style="color:#6c6">Ready</b>' : '<span class="dim">Not ready</span>'} · ${p.host ? '' : (p.ping || '—') + ' ms'}` : '🤖 AI teammate'}</div>
           ${!p ? `<button data-pick="${c.id}" class="small">Play as ${c.short}</button>` : ''}${n.isHost && p && !p.host ? `<button data-kick="${p.pid}" class="small">Remove</button>` : ''}</div>`; }).join('')}</div>
         <div class="set" style="margin-top:1em"><span>AI teammate difficulty</span>${n.isHost ? `<select id="aid">${['casual', 'normal', 'advanced'].map(d => `<option ${G.settings.aiDifficulty === d ? 'selected' : ''}>${d}</option>`).join('')}</select>` : `<span>${L.aiDifficulty}</span>`}
-          <span>Campaign</span><span>${n.isHost ? (L.isPublic ? 'Public campaign slot (separate from your private story)' : (hasCampaign('private') ? 'Your private campaign continues' : 'New private campaign')) : "Host's campaign (saved separately on your device)"}</span></div>
+          <span>Campaign</span><span>${n.isHost ? (L.isPublic ? 'Public campaign slot (separate from your private story)' : (hasCampaign() ? `${slotName(activeSlot())} continues` : `New game in ${slotName(activeSlot())}`)) : "Host's campaign (saved separately on your device)"}</span></div>
         <div class="row" style="margin-top:1em">${n.isHost ? `<button data-start class="primary" ${n.canStart() ? '' : 'disabled'}>Start session</button><span class="dim small">${n.canStart() ? '' : 'Waiting for everyone to be ready…'}</span>` : `<button data-ready class="primary">${mine?.ready ? 'Not ready' : 'Ready'}</button><span class="dim small">The host starts the game when everyone is ready.</span>`}<button data-leave>Leave room</button></div>`;
     };
     n.onLobby = render; render(n.lobby);
@@ -209,7 +264,7 @@ export const UI = {
       if (b.dataset.ready != null) { myReady = !(n.lobby.players.find(p => p.pid === n.myPeer)?.ready); n.ready(myReady); }
       if (b.dataset.leave != null) { n.close(); G.net = null; this.pop(); }
       if (b.dataset.start != null && n.canStart()) {
-        const slot = n.isPublic ? 'public' : 'private';
+        const slot = n.isPublic ? 'public' : activeSlot();
         const c = hasCampaign(slot) ? G.saveData.campaigns[slot] : newCampaign(); G.saveData.campaigns[slot] = c;
         const asg = {}, names = {}; for (const ch of CHARACTERS) asg[ch.id] = 'ai';
         for (const p of n.lobby.players) if (p.connected) { asg[p.char] = p.host ? 'local' : 'remote'; names[p.char] = p.name; }
@@ -230,20 +285,22 @@ export const UI = {
   },
   scr_pause() {
     const el = this.push(this.screen(`<h2 class="title" style="letter-spacing:0.25em">PAUSED</h2><div class="menu">
-      <button data-a="resume" class="primary">Resume</button><button data-a="map">Map</button><button data-a="journal">Journal</button><button data-a="caseboard">Case Board</button>
+      <button data-a="resume" class="primary">Resume</button><button data-a="map">Map</button><button data-a="journal">Journal</button><button data-a="gunshop">Weapons (at gun shop)</button>
       <button data-a="inventory">Inventory</button><button data-a="characters">Characters</button><button data-a="phone">Phone</button><button data-a="settings">Settings</button>
-      <button data-a="save">Save game</button>${G.missions?.active && G.isHost ? '<button data-a="abandon">Abandon mission</button>' : ''}<button data-a="quit">Quit to main menu</button></div>
+      <button data-a="save">Save game</button>${G.missions?.canSkip?.() && G.isHost ? '<button data-a="skip">Skip mission (failed 3×)</button>' : ''}${G.missions?.active && G.isHost ? '<button data-a="abandon">Abandon mission</button>' : ''}${devOn() && G.isHost ? '<button data-a="dev">★ Mission Select</button>' : ''}<button data-a="quit">Quit to main menu</button></div>
       ${G.net ? '<p class="dim small">Multiplayer: the world keeps running while this menu is open.</p>' : ''}`));
     el.addEventListener('click', (e) => { const a = e.target.closest('button')?.dataset.a; if (!a) return; Audio.ui();
       if (a === 'resume') this.pop(); else if (a === 'save') { G.campaign.pos = { x: local().pos.x, z: local().pos.z }; this.toast(saveAll() ? 'Game saved' : 'Save failed (storage full?)'); }
-      else if (a === 'abandon') { G.missions.abandon(); this.pop(); } else if (a === 'quit') this.confirm('Quit to the main menu? Progress is saved at each completed mission.', () => endSession()); else this.open(a); });
+      else if (a === 'abandon') { G.missions.abandon(); this.pop(); }
+      else if (a === 'skip') this.confirm('Skip this mission? You get half the pay.', () => { G.missions.skip(); this.clearScreens(); })
+      else if (a === 'dev') this.missionSelect(true); else if (a === 'quit') this.confirm('Quit to the main menu? Progress is saved at each completed mission.', () => endSession()); else this.open(a); });
   },
   scr_phone() {
     const owned = G.profile.vehicles;
     const el = this.push(this.screen(`<h2>📱 Phone</h2><div class="menu">
       <button data-sig="1" class="primary">Call ${esc(CHAR[G.localId].vehicle.name)}</button>
       ${owned.map(t => `<button data-v="${t}">Call my ${VTYPES[t].name}</button>`).join('')}
-      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button><button data-a="caseboard">Case Board</button>
+      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button>
       <button data-a="cam">Camera: ${Cam.mode === 'third' ? 'Third-person' : 'First-person'}</button><button data-a="back">Close</button></div>`));
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
       if (b.dataset.v) { G.spawnOwnedVehicle(b.dataset.v); this.pop(); }
@@ -252,7 +309,7 @@ export const UI = {
       if (a === 'regroup') { const me = local(); for (const x of Object.values(G.actors)) if (x.control === 'ai' && !x.task) { if (x.vehicle) G.vehicleExit(x); x.place(me.pos.x + 2 + Math.random() * 2, me.pos.z + 2 + Math.random() * 2); } this.toast('Team is on the way'); this.pop(); }
       if (a === 'unstuck') { G.resetVehicle(); this.pop(); }
       if (a === 'cam') { Cam.mode = Cam.mode === 'third' ? 'first' : 'third'; G.settings.cameraMode = Cam.mode; saveSettings(); this.pop(); }
-      if (['map', 'journal', 'caseboard'].includes(a)) this.open(a); });
+      if (['map', 'journal'].includes(a)) this.open(a); });
   },
   scr_characters() {
     const P = G.profile.chars;
@@ -270,8 +327,8 @@ export const UI = {
     const el = this.push(this.screen(`<h2>Inventory</h2><div class="set">
       <span>Money</span><b>Rs ${p.money.toLocaleString()}</b><span>Items</span><span>${p.items.map(i => `<span class="tag">${i}</span>`).join(' ')}</span>
       <span>Vehicles owned</span><span>${p.vehicles.map(v => `<span class="tag">${VTYPES[v].name}</span>`).join(' ')}</span>
-      <span>Old Deurali coins</span><span>${p.collectibles.length} / 20</span><span>Photos</span><span>${p.photos.length} / ${G.world.photoSpots.length} ${p.photos.map(x => `<span class="tag">${esc(x)}</span>`).join(' ')}</span>
-      <span>Evidence</span><span>${G.campaign.evidence.length} items (see Case Board)</span><span>Outfits</span><span>Change at the wardrobe in any home</span><span>Play time</span><span>${Math.floor(p.playMinutes / 60)}h ${p.playMinutes % 60}m</span></div><button data-b style="margin-top:1em">Back</button>`));
+      <span>Old Mahanagar coins</span><span>${p.collectibles.length} / 20</span><span>Photos</span><span>${p.photos.length} / ${G.world.photoSpots.length} ${p.photos.map(x => `<span class="tag">${esc(x)}</span>`).join(' ')}</span>
+      <span>Weapons</span><span>${Combat.owned().map(w => `<span class="tag">${WEAPONS[w].name}${WEAPONS[w].mag ? ' ' + (Combat.arms().ammo[w] || 0) : ''}</span>`).join(' ')}</span><span>Turf</span><span>${(G.campaign.turf || []).length} areas</span><span>Outfits</span><span>Change at the wardrobe in any home</span><span>Play time</span><span>${Math.floor(p.playMinutes / 60)}h ${p.playMinutes % 60}m</span></div><button data-b style="margin-top:1em">Back</button>`));
     $('[data-b]', el).onclick = () => this.pop();
   },
   scr_wardrobe() {
@@ -289,15 +346,15 @@ export const UI = {
       G.spawnOwnedVehicle(k); this.clearScreens(); });
   },
   scr_credits() {
-    const el = this.push(this.screen(`<div class="title" style="font-size:2em">SECTION <b>C</b></div><p class="dim">An original Deurali crime thriller.</p>
+    const el = this.push(this.screen(`<div class="title" style="font-size:2em">MAHA<b>NAGAR</b></div><p class="dim">Chaar Bhai ko Samrajya — an original open-world crime game.</p>
       <p>Design, story, code, procedural world, characters, vehicles and audio: generated for this project.<br>Engine: three.js (MIT) · Networking: PeerJS (MIT) over WebRTC.</p>
-      <p class="small dim">Deurali, its people and its crimes are fictional. Any resemblance to real persons or organisations is coincidental.</p><button data-b>Back</button>`));
+      <p class="small dim">Mahanagar, its people and its crimes are fictional. Any resemblance to real persons or organisations is coincidental.</p><button data-b>Back</button>`));
     $('[data-b]', el).onclick = () => this.pop();
   },
   scr_ending() {
     const e = ENDINGS[G.campaign.ending] || ENDINGS.shadow;
     const el = this.push(this.screen(`<div class="dim small" style="letter-spacing:0.3em">ENDING</div><div class="title endbig">${e[0]}</div><p>${e[1]}</p>
-      <p class="dim small">${G.campaign.completed.length} missions · ${G.campaign.evidence.length} pieces of evidence · ${G.campaign.side.length} side cases. The other endings come from a different choice in "Last Choice". Keep exploring Deurali, or start a new game to see another ending.</p><button data-b class="primary">Continue free roam</button>`));
+      <p class="dim small">${G.campaign.completed.length} missions · ${G.campaign.evidence.length} pieces of evidence · ${G.campaign.side.length} side cases. The other endings come from a different choice in "Last Choice". Keep exploring Mahanagar, or start a new game to see another ending.</p><button data-b class="primary">Continue free roam</button>`));
     $('[data-b]', el).onclick = () => this.pop();
   },
   scr_journal() {
@@ -308,7 +365,7 @@ export const UI = {
       el.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
       const jb = $('#jb', el);
       if (tab === 'current') jb.innerHTML = v.title ? `<h3>Chapter ${v.ch}: ${esc(v.title)}</h3><p style="white-space:pre-line">${esc(v.text)}</p><p class="dim small">Step ${v.step}/${v.steps}</p>` : `<p>${esc(v.text || '')}</p>`;
-      if (tab === 'story') { let html = ''; let ch = 0; for (const m of MAIN) { if (!c.completed.includes(m.id)) continue; if (m.ch !== ch) { ch = m.ch; html += `<h3 style="margin-top:0.8em">Chapter ${ch}</h3>`; } html += `<div>✔ <b>${esc(m.title)}</b> <span class="dim small">— ${esc(m.purpose)}</span></div>`; } jb.innerHTML = html || '<p class="dim">Nothing yet. Your story starts at Ratna Square.</p>'; }
+      if (tab === 'story') { let html = ''; let ch = 0; for (const m of MAIN) { if (!c.completed.includes(m.id)) continue; if (m.ch !== ch) { ch = m.ch; html += `<h3 style="margin-top:0.8em">Chapter ${ch}: ${CHAPTERS[ch] || ""}</h3>`; } html += `<div>✔ <b>${esc(m.title)}</b> <span class="dim small">— ${esc(m.purpose)}</span></div>`; } jb.innerHTML = html || '<p class="dim">Nothing yet. Your story starts at Ratna Square.</p>'; }
       if (tab === 'side') jb.innerHTML = SIDE.map(m => `<div>${c.side.includes(m.id) ? '✔' : c.mission >= 0 && (G.missions?.chapter?.() || 1) >= m.ch ? '•' : '🔒'} <b>${esc(m.title)}</b> <span class="dim small">— ${esc(m.purpose)} (${POI[m.start].name})</span></div>`).join('');
       if (tab === 'log') jb.innerHTML = c.log.slice(-120).reverse().map(([n, t]) => `<div class="small"><b>${esc(n)}:</b> ${esc(t)}</div>`).join('') || '<p class="dim">No conversations yet.</p>';
     };
@@ -383,10 +440,23 @@ export const UI = {
     g.font = '600 12px sans-serif';
     for (const p of POIS) { g.fillStyle = p.type === 'int' ? '#c0392b' : '#2e7d32'; g.beginPath(); g.arc(X(p.x), Z(p.z), 4, 0, 7); g.fill(); }
     this.mapBase = c; this.mapK = k; this.mapX = X; this.mapZ = Z;
+    // the whole region (15.6 km): districts, lake, river, highways, sites
+    const OS = 3072, oc = document.createElement('canvas'); oc.width = oc.height = OS; const o = oc.getContext('2d'), ok = OS / (HALF * 2), OX = (x) => (x + HALF) * ok;
+    o.fillStyle = '#9cae7c'; o.fillRect(0, 0, OS, OS);
+    const kc = { cbd: '#d9d6cf', suburb: '#e4e0d4', industrial: '#d6d3c8', airport: '#cfd8c0', farm: '#d8e2b0', village: '#e0dcc0', army: '#c9cba8', jail: '#cfcac0', quarry: '#e2d6c0', forest: '#a9c48c', lake: '#d4dfb8', mountain: '#9cae7c' };
+    for (const d of [...DISTRICTS].reverse()) { o.fillStyle = kc[d.kind] || '#c9d8b0'; o.fillRect(OX(d.x0), OX(d.z0), (d.x1 - d.x0) * ok, (d.z1 - d.z0) * ok); }
+    o.fillStyle = 'rgba(120,140,100,0.6)'; o.fillRect(0, 0, OS, OX(-5000)); o.fillRect(0, OX(5000), OS, OS); o.fillRect(0, 0, OX(-5000), OS); o.fillRect(OX(5000), 0, OS, OS);
+    o.fillStyle = '#aadaff'; o.fillRect(OX(-3480), OX(-1380), 960 * ok, 2760 * ok); o.fillRect(OX(-4800), OX(543), 9600 * ok, Math.max(2, 34 * ok));
+    o.strokeStyle = '#ffe59a'; o.lineWidth = Math.max(3, 14 * ok); for (const v of GL) { o.beginPath(); o.moveTo(OX(v), OX(-4800)); o.lineTo(OX(v), OX(4800)); o.stroke(); o.beginPath(); o.moveTo(OX(-4800), OX(v)); o.lineTo(OX(4800), OX(v)); o.stroke(); }
+    o.fillStyle = '#eceae3'; o.fillRect(OX(-1300), OX(-1300), 2600 * ok, 2600 * ok);
+    o.font = 'bold 22px sans-serif'; o.textAlign = 'center'; o.fillStyle = 'rgba(60,60,60,0.55)';
+    for (const d of DISTRICTS) if (d.kind !== 'mountain') o.fillText(d.name.toUpperCase(), OX((d.x0 + d.x1) / 2), OX((d.z0 + d.z1) / 2));
+    for (const p of OUTER_POIS) { o.fillStyle = '#c0392b'; o.beginPath(); o.arc(OX(p.x), OX(p.z), 2.5, 0, 7); o.fill(); }
+    this.mapOuter = oc; this.mapOK = ok;
   },
   scr_map() {
     let mode3d = false;
-    const el = this.push(this.screen(`<div id="map3dLayer" class="hidden"></div><div style="position:relative;z-index:1"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Map of Deurali</h2><div class="row"><button data-3d>3D view</button><button data-z="1">+</button><button data-z="-1">−</button><span class="row hidden" id="m3b"><button data-rot="-1">⟲</button><button data-rot="1">⟳</button><button data-tilt="1">Tilt</button></span><button data-c>Clear waypoint</button><button data-b>Close</button></div></div><canvas id="mapc" width="900" height="900"></canvas><div class="small dim" id="mhelp">Click / tap to set a GPS waypoint · drag to pan · wheel to zoom · <span style="color:#ffd84a">◆</span> mission · <span style="color:#4ab0ff">◆</span> side case · <span style="color:#ff5ad8">●</span> waypoint · coloured dots = players</div></div>`), () => close());
+    const el = this.push(this.screen(`<div id="map3dLayer" class="hidden"></div><div style="position:relative;z-index:1"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Map of Mahanagar</h2><div class="row"><button data-3d>3D view</button><button data-z="1">+</button><button data-z="-1">−</button><span class="row hidden" id="m3b"><button data-rot="-1">⟲</button><button data-rot="1">⟳</button><button data-tilt="1">Tilt</button></span><button data-c>Clear waypoint</button><button data-b>Close</button></div></div><canvas id="mapc" width="900" height="900"></canvas><div class="small dim" id="mhelp">Click / tap to set a GPS waypoint · drag to pan · wheel to zoom · <span style="color:#ffd84a">◆</span> mission · <span style="color:#4ab0ff">◆</span> side case · <span style="color:#ff5ad8">●</span> waypoint · coloured dots = players</div></div>`), () => close());
     const screenEl = el; const cv = $('#mapc', el), g = cv.getContext('2d'), layer = $('#map3dLayer', el);
     let zoom = 1, cx = local().pos.x, cz = local().pos.z, drag = null, moved = false;
     const close = () => { G.mapCam = null; Cam.init = false; this.mapLayer = null; this.pop(); };
@@ -395,11 +465,12 @@ export const UI = {
     const draw = () => {
       if (mode3d) return;
       const s = cv.width / WORLD_SIZE * zoom * 1.6; g.fillStyle = '#2a3a2a'; g.fillRect(0, 0, cv.width, cv.height);
+      { const [qx, qy] = toScreen(-HALF, -HALF); g.drawImage(this.mapOuter, qx, qy, HALF * 2 * s, HALF * 2 * s); }
       const [ox, oy] = toScreen(-WORLD_SIZE / 2, -WORLD_SIZE / 2); g.drawImage(this.mapBase, ox, oy, WORLD_SIZE * s, WORLD_SIZE * s);
       g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(60,60,60,0.45)';
       for (const r of [...REGIONS.slice(0, 6), { name: 'Mountain Region', x0: -100, x1: 100, z0: 1050, z1: 1150 }, { name: 'Highway', x0: 760, x1: 840, z0: -840, z1: -760 }]) { const [x, y] = toScreen((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); g.fillText(r.name.toUpperCase(), x, y - 30); }
       g.font = `${Math.max(10, 11 * zoom)}px sans-serif`;
-      for (const p of POIS) { const [x, y] = toScreen(p.x, p.z); if (zoom > 1.2 || p.type === 'int') { g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3; g.strokeText(p.name, x, y - 8); g.fillStyle = p.type === 'int' ? '#a0302a' : '#2e6b30'; g.fillText(p.name, x, y - 8); } }
+      for (const p of ALLPOIS) { const [x, y] = toScreen(p.x, p.z); if (zoom > 1.2 || p.type === 'int' || p.outer) { g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3; g.strokeText(p.name, x, y - 8); g.fillStyle = p.type === 'int' ? '#a0302a' : '#2e6b30'; g.fillText(p.name, x, y - 8); } }
       Route.compute(); Route.draw(g, toScreen, 4);
       const v = G.isHost ? G.missions.view() : G.remoteMission || { markers: [] };
       for (const m of v.markers || []) { const [x, y] = toScreen(m.x, m.z); this.diamond(g, x, y, 9, m.side ? '#4ab0ff' : (G.settings.colorblind ? '#ffffff' : '#ffd84a')); }
@@ -410,14 +481,14 @@ export const UI = {
     cv.onpointerdown = (e) => { drag = [e.offsetX, e.offsetY, cx, cz]; moved = false; cv.setPointerCapture(e.pointerId); };
     cv.onpointermove = (e) => { if (!drag) return; const s = cv.width / WORLD_SIZE * zoom * 1.6 * (cv.clientWidth / cv.width); const dx = e.offsetX - drag[0], dy = e.offsetY - drag[1]; if (Math.abs(dx) + Math.abs(dy) > 5) moved = true; cx = drag[2] - dx / s; cz = drag[3] - dy / s; draw(); };
     cv.onpointerup = (e) => { if (!moved) { const sc = cv.width / cv.clientWidth; const [x, z] = toWorld(e.offsetX * sc, e.offsetY * sc); setWaypoint(x, z); } drag = null; };
-    cv.onwheel = (e) => { zoom = Math.max(0.6, Math.min(6, zoom * (e.deltaY < 0 ? 1.2 : 0.83))); draw(); };
+    cv.onwheel = (e) => { zoom = Math.max(0.12, Math.min(6, zoom * (e.deltaY < 0 ? 1.2 : 0.83))); draw(); };
     // ---- 3D view: the real world seen from above, with labels, route ribbon and beams
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
     let d3 = null;
     layer.onpointerdown = (e) => { d3 = [e.clientX, e.clientY, G.mapCam.tx, G.mapCam.tz, false]; layer.setPointerCapture(e.pointerId); };
     layer.onpointermove = (e) => { if (!d3) return; const m = G.mapCam, dx = e.clientX - d3[0], dy = e.clientY - d3[1]; if (Math.abs(dx) + Math.abs(dy) > 5) d3[4] = true; const k = m.dist / 700; const c = Math.cos(m.yaw), s = Math.sin(m.yaw); m.tx = d3[2] - (dx * c + dy * s) * k; m.tz = d3[3] - (-dx * s + dy * c) * k; };
     layer.onpointerup = (e) => { if (d3 && !d3[4]) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, G.camera); const hit = ray.intersectObject(G.world.terrain)[0]; if (hit) setWaypoint(hit.point.x, hit.point.z); } d3 = null; };
-    layer.onwheel = (e) => { G.mapCam.dist = Math.max(120, Math.min(1600, G.mapCam.dist * (e.deltaY < 0 ? 0.85 : 1.18))); };
+    layer.onwheel = (e) => { G.mapCam.dist = Math.max(120, Math.min(6000, G.mapCam.dist * (e.deltaY < 0 ? 0.85 : 1.18))); };
     const set3d = (on) => {
       mode3d = on; screenEl.classList.toggle('map3d', on); cv.classList.toggle('hidden', on); layer.classList.toggle('hidden', !on); $('#m3b', el).classList.toggle('hidden', !on); $('[data-3d]', el).textContent = on ? '2D view' : '3D view';
       $('#mhelp', el).textContent = on ? 'Drag to move · wheel or +/− to zoom · ⟲ ⟳ rotate · tap the ground to set a GPS waypoint' : 'Click / tap to set a GPS waypoint · drag to pan · wheel to zoom';
@@ -425,7 +496,7 @@ export const UI = {
     };
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
       if (b.dataset['3d'] != null) set3d(!mode3d);
-      if (b.dataset.z) { if (mode3d) G.mapCam.dist = Math.max(120, Math.min(1600, G.mapCam.dist * (b.dataset.z > 0 ? 0.75 : 1.33))); else { zoom = Math.max(0.6, Math.min(6, zoom * (b.dataset.z > 0 ? 1.3 : 0.77))); draw(); } }
+      if (b.dataset.z) { if (mode3d) G.mapCam.dist = Math.max(120, Math.min(6000, G.mapCam.dist * (b.dataset.z > 0 ? 0.75 : 1.33))); else { zoom = Math.max(0.12, Math.min(6, zoom * (b.dataset.z > 0 ? 1.3 : 0.77))); draw(); } }
       if (b.dataset.rot) G.mapCam.yaw += +b.dataset.rot * Math.PI / 8;
       if (b.dataset.tilt != null) G.mapCam.pitch = G.mapCam.pitch > 1.2 ? 0.55 : G.mapCam.pitch + 0.35;
       if (b.dataset.c != null) { G.waypoint = null; Route.compute(); draw(); }
@@ -435,7 +506,7 @@ export const UI = {
   buildMapLabels(layer) {
     layer.innerHTML = '';
     this.mapLabels = [
-      ...POIS.map(p => ({ x: p.x, z: p.z, el: h(`<div class="ml">${esc(p.name)}</div>`) })),
+      ...ALLPOIS.map(p => ({ x: p.x, z: p.z, el: h(`<div class="ml">${esc(p.name)}</div>`) })),
       ...Object.values(G.actors).map(a => ({ actor: a, el: h(`<div class="ml dot" style="--c:${a.def.color}">${esc(a.def.short)}</div>`) })),
       { wp: true, el: h('<div class="ml wp">📍 Waypoint</div>') },
     ];
@@ -458,6 +529,7 @@ export const UI = {
     const W = 190, sc = 1.3; g.save(); g.clearRect(0, 0, W, W); g.beginPath(); g.arc(W / 2, W / 2, W / 2, 0, 7); g.clip();
     g.fillStyle = '#c9d8b0'; g.fillRect(0, 0, W, W);
     g.translate(W / 2, W / 2); g.rotate(Cam.yaw); // map rotates with the camera
+    { const ko = this.mapOK * (this.mapK * sc) / this.mapK; const q = this.mapK * sc / this.mapOK; g.drawImage(this.mapOuter, -(me.pos.x + HALF) * this.mapK * sc, -(me.pos.z + HALF) * this.mapK * sc, this.mapOuter.width * q, this.mapOuter.height * q); }
     const k = this.mapK * sc; g.drawImage(this.mapBase, -(me.pos.x + WORLD_SIZE / 2) * k, -(me.pos.z + WORLD_SIZE / 2) * k, this.mapBase.width * sc, this.mapBase.height * sc);
     const P = (x, z) => [(x - me.pos.x) * this.mapK * sc * 1.0, (z - me.pos.z) * this.mapK * sc];
     Route.draw(g, P, 4);
@@ -494,7 +566,7 @@ export const UI = {
         <h3 style="margin-top:1em">Keyboard — click an action, then press a key</h3><div class="set">${Object.keys(DEFAULT_BINDS).map(a => `<span>${a}</span><button data-bind="${a}">${keyName(s.binds[a])}</button>`).join('')}</div>
         <h3 style="margin-top:1em">Controller</h3><p class="small dim">Left stick: move / steer · Right stick: look · A: jump · X: interact / enter car · Y: camera · B: crouch / back · RT/LT: accelerate / brake · L3: sprint · Start: pause · Back: map · D-pad & A: menus</p>
         <h3>Touch</h3><p class="small dim">Left side: joystick · Right side: drag to look · Buttons: Jump, Run, Use, Crouch, Cam, Phone, Menu</p>`;
-      if (tab === 'gameplay') sb.innerHTML = `<div class="set">${sel('cameraMode', 'Camera', [['third', 'Third-person'], ['first', 'First-person']])}${sl('camDist', 'Camera distance', 2.5, 12, 0.5)}${tg('gpsRoute', 'GPS route arrows on the road')}${tg('clueMarkers', 'Show hidden clues on the map (easier searching)')}${sel('aiDifficulty', 'AI teammate difficulty', [['casual', 'Casual — slower, more help from you'], ['normal', 'Normal'], ['advanced', 'Advanced — fast and sharp']])}<span>Player name</span><input data-k="playerName" value="${esc(s.playerName)}" maxlength="20"></div>`;
+      if (tab === 'gameplay') sb.innerHTML = `<div class="set">${sel('lang', 'Language / Bhasha', [['en', 'English'], ['ne', 'Nepali (romanized)']])}${sel('aimAssist', 'Aim assist', [['auto', 'Auto (controller & touch)'], ['on', 'Always'], ['off', 'Off']])}${sel('cameraMode', 'Camera', [['third', 'Third-person'], ['first', 'First-person']])}${sl('camDist', 'Camera distance', 2.5, 12, 0.5)}${tg('gpsRoute', 'GPS route arrows on the road')}${tg('clueMarkers', 'Show hidden clues on the map (easier searching)')}${sel('aiDifficulty', 'AI teammate difficulty', [['casual', 'Casual — slower, more help from you'], ['normal', 'Normal'], ['advanced', 'Advanced — fast and sharp']])}<span>Player name</span><input data-k="playerName" value="${esc(s.playerName)}" maxlength="20"><span>Redeem code</span><span class="row"><input id="rcode" maxlength="40" autocomplete="off" style="flex:1"><button data-rc>OK</button></span></div>${devOn() ? '<p class="small" style="color:#ffd36b">★ Mission select is unlocked on this device (main menu and pause menu).</p>' : ''}`;
       if (tab === 'accessibility') sb.innerHTML = `<div class="set">${sl('subtitleSize', 'Subtitle size', 12, 32, 1)}${tg('subtitleBg', 'Subtitle background')}${sl('uiScale', 'Interface scale', 0.75, 1.5, 0.05)}${tg('colorblind', 'Colour-blind friendly markers')}${tg('reduceMotion', 'Reduce camera motion (no shake / head-bob)')}</div>`;
       if (tab === 'network') sb.innerHTML = `<p class="small dim">Leave empty to use the free public PeerJS server. To use your own server (see README), enter it here. All players must use the same server.</p><div class="set"><span>Server host</span><input data-k="peerHost" value="${esc(s.peerHost)}" placeholder="e.g. my-server.example.com"><span>Port</span><input data-k="peerPort" value="${esc(s.peerPort)}" placeholder="443"><span>Path</span><input data-k="peerPath" value="${esc(s.peerPath)}">${tg('peerSecure', 'Use HTTPS/WSS')}</div>
         <h3 style="margin-top:1em">TURN relay (optional)</h3><p class="small dim">If joining fails on office/school/mobile networks, a TURN relay passes the traffic through a server. Get one from a TURN provider (or run coturn) and every player enters the same details.</p>
@@ -503,6 +575,7 @@ export const UI = {
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return; Audio.ui();
       if (b.dataset.t) { tab = b.dataset.t; render(); }
+      if (b.dataset.rc != null) { const ok = redeem($('#rcode', el)?.value); this.toast(ok ? '★ Code accepted — Mission Select unlocked on this device' : 'Invalid code'); render(); }
       if (b.dataset.p) { applyPreset(b.dataset.p); render(); }
       if (b.dataset.tg) { s[b.dataset.tg] = !s[b.dataset.tg]; saveSettings(); render(); }
       if (b.dataset.fs != null) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); setTimeout(render, 300); }
@@ -544,7 +617,7 @@ export const UI = {
     if (Input.pressed('pause')) { if (this.stack.length) this.back(); else if (G.running) this.open('pause'); }
     if (G.running && !this.stack.length && !G.dialogueActive) {
       if (Input.pressed('map')) this.open('map'); else if (Input.pressed('inventory')) this.open('inventory'); else if (Input.pressed('phone')) this.open('phone');
-      else if (Input.pressed('journal')) this.open('journal'); else if (Input.pressed('caseboard')) this.open('caseboard');
+      else if (Input.pressed('journal')) this.open('journal');
     }
     if (!G.running) return;
     this.updateMapLabels();
@@ -555,19 +628,50 @@ export const UI = {
     if (this.hudT > 0) return; this.hudT = 0.1;
     const me = local(), p = G.profile.chars[me.id];
     $('#hBadge').innerHTML = `<b style="color:${me.def.color}">${me.def.name}</b><span class="small dim">Lv ${p.level}</span><span class="small">Rs ${G.profile.money.toLocaleString()}</span>`;
-    const v = G.isHost ? G.missions.view() : (G.remoteMission || { text: 'Connecting…' });
+    let v = G.isHost ? G.missions.view() : (G.remoteMission || { text: 'Connecting…' });
+    if (v.split) { const mine = v.split.find(b => b.role === G.localId); v = { ...v, text: [(mine ? (mine.text === 'done' ? '✔ Your part is done — help the others or wait' : mine.text) : ''), ...v.split.filter(b => b !== mine).map(b => `${CHAR[b.role].short}: ${b.text === 'done' ? '✔ done' : b.text}`)].join('\n'), progress: mine?.progress ?? null, timer: mine?.timer ?? null }; }
     const fmt = (d) => d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m';
     let wp = '', near = '';
     if (G.waypoint) { const d = Math.hypot(G.waypoint.x - me.pos.x, G.waypoint.z - me.pos.z); wp = `\n📍 GPS waypoint: ${fmt(Route.target?.kind === 'wp' ? Route.length : d)} by road`; if (d < 15) { G.waypoint = null; this.toast('You have arrived'); } }
     else if (v.markers?.length && Route.target) { near = Route.length > 10 ? ` (${fmt(Route.length)})` : ''; }
-    $('#hMission').innerHTML = (v.title ? `<div class="mt">Chapter ${v.ch} · ${esc(v.title)}</div>` : '<div class="mt">Deurali</div>') + esc(v.text) + near + esc(wp) + (v.progress != null ? `<div class="prog"><i style="width:${Math.round(v.progress * 100)}%"></i></div>` : '') + (v.timer != null ? `<div>⏱ ${Math.ceil(v.timer)}s</div>` : '');
+    this.combatHud(me);
+    $('#hMission').innerHTML = (v.title ? `<div class="mt">Chapter ${v.ch} · ${esc(v.title)}</div>` : `<div class="mt">Mahanagar${G.campaign.turf?.length ? ` · Turf ${G.campaign.turf.length}` : ''}</div>`) + esc(v.text) + near + esc(wp) + (v.progress != null ? `<div class="prog"><i style="width:${Math.round(v.progress * 100)}%"></i></div>` : '') + (v.timer != null ? `<div>⏱ ${Math.ceil(v.timer)}s</div>` : '');
     const w = { clear: '☀', cloudy: '☁', rain: '🌧', fog: '🌫' }[G.sky.weather];
-    const region = POIS.length ? (() => { const r = REGIONS.find(r => me.pos.x >= r.x0 && me.pos.x < r.x1 && me.pos.z >= r.z0 && me.pos.z < r.z1 && !(r.id === 'highway' && Math.abs(me.pos.x) < 650 && Math.abs(me.pos.z) < 650)); return r ? r.name : 'Mountain Region'; })() : '';
+    const od = districtAt(me.pos.x, me.pos.z);
+    const region = od ? od.name : POIS.length ? (() => { const r = REGIONS.find(r => me.pos.x >= r.x0 && me.pos.x < r.x1 && me.pos.z >= r.z0 && me.pos.z < r.z1 && !(r.id === 'highway' && Math.abs(me.pos.x) < 650 && Math.abs(me.pos.z) < 650)); return r ? r.name : 'Mountain Region'; })() : '';
     $('#clock').innerHTML = `${G.sky.clockString()} ${w} · Day ${G.campaign.day}<br><span class="small dim">${region}</span>`;
     const sp = $('#speedo'); if (me.vehicle) { sp.classList.remove('hidden'); sp.innerHTML = `<b>${Math.round(Math.abs(me.vehicle.speed) * 3.6)}</b> km/h<br><span class="small">${me.vehicle.def.name}${me.vehicle.health < 50 ? ' · <span style="color:#f66">damaged</span>' : ''}</span>`; } else sp.classList.add('hidden');
     const mp = $('#mp'); if (G.net) { mp.classList.remove('hidden'); const L = G.net.lobby; mp.innerHTML = `🌐 Room <b>${esc(G.net.code)}</b> · ${['', 'Solo', 'Duo', 'Trio', 'Squad'][L.players.filter(p => p.connected).length]}<br>` + L.players.map(p => `${p.connected ? '🟢' : '🔴'} ${esc(p.name)} (${CHAR[p.char]?.short})${p.host ? ' host' : p.ping ? ' ' + p.ping + 'ms' : ''}`).join('<br>'); } else mp.classList.add('hidden');
   },
 
+  combatHud(me) {
+    Combat.ensure(me); const w = WEAPONS[me.weapon] || WEAPONS.fists, A = Combat.arms();
+    $('#hpB').style.width = Math.max(0, me.hp) + '%'; $('#arB').style.width = (me.armor || 0) + '%'; $('#hpB').style.background = me.hp < 30 ? '#e04040' : '#4cc060';
+    const clip = me.clip?.[me.weapon]; $('#weap').innerHTML = `<b>${w.name}</b>${w.mag ? `<span>${clip ?? 0} / ${A.ammo[me.weapon] || 0}</span>` : ''}${Combat.reloading ? '<span class="small">reloading…</span>' : ''}`;
+    $('#wanted').innerHTML = Combat.wanted ? `<span class="${Combat.lostT > 2 ? 'blink' : ''}">${'★'.repeat(Combat.wanted)}<i>${'★'.repeat(5 - Combat.wanted)}</i></span>` : '';
+    $('#xhair').style.display = (!me.vehicle || me.seat > 0) && !w.melee && !G.uiBlocking && Cam.mode === 'third' ? 'block' : 'none'; $('#xhair').classList.toggle('aim', !!Combat.aiming);
+    const dn = $('#downed'); if (me.downT > 0) { dn.classList.remove('hidden'); $('#downT').textContent = `A teammate can revive you (stand next to you). Otherwise hospital in ${Math.ceil(me.downT)}s`; } else dn.classList.add('hidden');
+    $('#crew').innerHTML = Object.values(G.actors).filter(a => a !== me).map(a => `<div><span style="color:${a.def.color}">${a.def.short}</span>${a.downT > 0 ? ' <b style="color:#f55">DOWN</b>' : ''}<div class="bar hp"><i style="width:${Math.max(0, a.hp ?? 100)}%"></i></div></div>`).join('');
+  },
+  scr_gunshop() {
+    const A = Combat.arms(), disc = G.localId === 'aalok' ? 0.85 : 1; const P = (n) => Math.round(n * disc);
+    const items = WEAPON_ORDER.filter(w => WEAPONS[w].price).map(w => { const W = WEAPONS[w], own = A.owned.includes(w);
+      return `<div class="card"><h3>${W.name}</h3><div class="small dim">Damage ${W.dmg}${W.pellets ? '×' + W.pellets : ''} · ${W.mag ? `Magazine ${W.mag} · ` : ''}Range ${W.range || 2} m${W.auto ? ' · automatic' : ''}</div>
+      ${own ? (W.mag ? `<button data-ammo="${w}">Ammo ×${W.ammoPack} — Rs ${P(W.ammoPrice)}</button><div class="small">Have: ${A.ammo[w] || 0}</div>` : '<div class="small">Owned</div>') : `<button data-buy="${w}">Buy — Rs ${P(W.price).toLocaleString()}</button>`}</div>`; }).join('');
+    const el = this.push(this.screen(`<h2>🔫 Thapa Arms</h2><p class="dim small">Weapons are shared by your whole crew. Switch with Q / Z, number keys, LB / RB or the touch WEAPON button.</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${items}
+      <div class="card"><h3>Body armour</h3><div class="small dim">Absorbs most damage</div><button data-armor>Buy — Rs ${P(500)}</button></div>
+      <div class="card"><h3>First-aid kit</h3><div class="small dim">Full health</div><button data-med>Buy — Rs ${P(150)}</button></div></div>
+      <p>Your money: <b>Rs ${G.profile.money.toLocaleString()}</b></p><button data-b>Back</button>`));
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.b != null) return this.pop();
+      const pay = (n) => { if (G.profile.money < n) { this.toast('Not enough money'); return false; } G.profile.money -= n; Audio.success(); return true; };
+      const me = local();
+      if (b.dataset.buy) { const w = b.dataset.buy; if (!pay(P(WEAPONS[w].price))) return; Combat.give(w); me.weapon = w; this.toast(`Bought ${WEAPONS[w].name}`); }
+      if (b.dataset.ammo) { const w = b.dataset.ammo; if (!pay(P(WEAPONS[w].ammoPrice))) return; A.ammo[w] = (A.ammo[w] || 0) + WEAPONS[w].ammoPack; }
+      if (b.dataset.armor != null) { if (!pay(P(500))) return; me.armor = 100; if (!G.isHost) G.net?.send({ t: 'buyArmor' }); }
+      if (b.dataset.med != null) { if (!pay(P(150))) return; me.hp = 100; if (!G.isHost) G.net?.send({ t: 'buyMed' }); }
+      saveAll(); this.pop(); this.open('gunshop'); });
+  },
   // gamepad navigation for every menu
   padNav() {
     const pp = Input.padPressed; if (!pp.size) return;
@@ -586,6 +690,8 @@ export const UI = {
       <button class="tbtn big" data-k="interact" style="right:28px;bottom:120px">USE</button><button class="tbtn" data-k="jump" style="right:128px;bottom:40px">JUMP</button>
       <button class="tbtn" data-h="run" style="right:40px;bottom:30px">RUN</button><button class="tbtn" data-k="crouch" style="right:210px;bottom:30px">CROUCH</button>
       <button class="tbtn" data-k="camera" style="right:28px;top:250px">CAM</button><button class="tbtn" data-k="phone" style="right:100px;top:250px">PHONE</button><button class="tbtn" data-k="pause" style="left:16px;top:50%">MENU</button>
+      <button class="tbtn big fire" data-h="fire" style="right:150px;bottom:150px" id="tFire">FIRE</button><button class="tbtn" data-t="aim" style="right:240px;bottom:120px" id="tAim">AIM</button>
+      <button class="tbtn" data-k="nextWeapon" style="right:28px;top:330px" id="tWep">WEAPON</button><button class="tbtn" data-k="reload" style="right:100px;top:330px" id="tRel">RELOAD</button>
       <button class="tbtn" data-h="handbrake" style="right:128px;bottom:40px;display:none" id="tHB">BRAKE</button><button class="tbtn" data-k="horn" style="right:210px;bottom:30px;display:none" id="tHorn">HORN</button></div>`);
     this.root.appendChild(t); this.touchEl = t;
     const base = $('#stickBase', t), knob = $('#stickKnob', t); let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
@@ -598,6 +704,7 @@ export const UI = {
     const end = (e) => { for (const p of e.changedTouches) { if (p.identifier === sid) { sid = null; Input.setStick(0, 0); Input.vKey('run', false); knob.style.left = '37px'; knob.style.top = '37px'; } if (p.identifier === lid) lid = null; } };
     t.addEventListener('touchend', end); t.addEventListener('touchcancel', end);
     t.querySelectorAll('[data-k]').forEach(b => b.addEventListener('pointerdown', (e) => { e.preventDefault(); Input.vTap(b.dataset.k); if (b.dataset.k === 'interact' && G.dialogueActive) Dialogue.advance(); }));
+    t.querySelectorAll('[data-t]').forEach(b => b.addEventListener('pointerdown', (e) => { e.preventDefault(); const on = !b.classList.contains('on'); b.classList.toggle('on', on); Input.vKey(b.dataset.t, on); }));
     t.querySelectorAll('[data-h]').forEach(b => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); Input.vKey(b.dataset.h, true); }); const up = () => Input.vKey(b.dataset.h, false); b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up); });
   },
   showTouch(on) { const m = G.settings.touchMode || 'auto'; const show = on && (m === 'on' || (m === 'auto' && Input.isTouch)); this.touchEl.classList.toggle('hidden', !show); },
@@ -605,6 +712,7 @@ export const UI = {
     if (this.touchEl.classList.contains('hidden')) return;
     const inV = !!local()?.vehicle; $('#tHB').style.display = inV ? 'flex' : 'none'; $('#tHorn').style.display = inV ? 'flex' : 'none';
     this.touchEl.querySelector('[data-k="jump"]').style.display = inV ? 'none' : 'flex'; this.touchEl.querySelector('[data-k="crouch"]').style.display = inV ? 'none' : 'flex';
+    const me = local(), melee = WEAPONS[me?.weapon]?.melee; $('#tFire').textContent = melee ? 'HIT' : 'FIRE'; $('#tFire').style.display = inV && me.seat === 0 ? 'none' : 'flex'; $('#tAim').style.display = inV && me.seat === 0 || melee ? 'none' : 'flex';
     this.touchEl.querySelector('[data-k="interact"]').textContent = inV ? 'EXIT' : G.dialogueActive ? 'NEXT' : 'USE';
     this.touchEl.style.visibility = this.stack.length ? 'hidden' : 'visible';
   },

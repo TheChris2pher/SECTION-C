@@ -65,7 +65,7 @@ export const Input = {
     Input._padPrev = b;
     Input.pad = { lx: gp.axes[0] || 0, ly: gp.axes[1] || 0, rx: gp.axes[2] || 0, ry: gp.axes[3] || 0, rt: gp.buttons[7]?.value || 0, lt: gp.buttons[6]?.value || 0, b };
     // Map buttons to actions: A=jump, X=interact, Y=camera, B=crouch, Start=pause, Back=map
-    const map = { 0: 'jump', 2: 'interact', 3: 'vehicle', 11: 'camera', 1: 'crouch', 9: 'pause', 8: 'map', 5: 'action' };
+    const map = { 0: 'jump', 2: 'interact', 3: 'vehicle', 11: 'camera', 1: 'crouch', 9: 'pause', 8: 'map', 13: 'action', 12: 'phone' };
     for (const [i, a] of Object.entries(map)) if (Input.padPressed.has(+i)) pressed.add(G.settings.binds[a]);
     // held buttons go through the virtual set so they release properly
     if (b[10]) vheld.add('run'); else if (Input.lastDevice === 'pad') vheld.delete('run');

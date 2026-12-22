@@ -1,4 +1,4 @@
-// SECTION C — bootstrap, session management, network sync and main loop.
+// MAHANAGAR — bootstrap, session management, network sync and main loop.
 import * as THREE from 'three';
 import { G, GAME_TITLE, local } from './core/ctx.js';
 import { loadSettings, saveSettings } from './core/settings.js';
@@ -18,15 +18,19 @@ import { Dialogue } from './game/dialogue.js';
 import { MissionSystem, point } from './game/missions.js';
 import { Route } from './game/route.js';
 import { Realism } from './world/realism.js';
-import { loadHumanAssets } from './actors/realhuman.js';
+import { loadHumanAssets, BASES } from './actors/realhuman.js';
+import { loadModels } from './world/models.js';
 import { Net } from './net/net.js';
+import { Combat, WEAPONS } from './game/combat.js';
+import { Banter } from './game/banter.js';
 import { UI } from './ui/ui.js';
 
-window.SECTION_C = G;
+window.MAHANAGAR = G;
 import { MAIN, SIDE } from './game/story.js';
-window.SECTION_C_DEBUG = { Dialogue: null, Interact: null, MAIN, SIDE }; // handy for debugging & automated tests
+window.MAHANAGAR_DEBUG = { Dialogue: null, Interact: null, MAIN, SIDE }; // handy for debugging & automated tests
 G.allVehicles = () => [...G.vehicles, ...(G.traffic?.cars || []), ...(G.missionVehicles || [])];
 G.camShake = (k) => { Cam.shake = Math.min(0.6, k); };
+G.Cam = Cam; G.POI = POI; G.RaycasterCtor = THREE.Raycaster;
 
 // ------------------------------------------------------------------ boot
 async function boot() {
@@ -42,18 +46,18 @@ async function boot() {
   G.scene = new THREE.Scene(); G.camera = new THREE.PerspectiveCamera(G.settings.fov, innerWidth / innerHeight, 0.1, 6000);
   addEventListener('resize', () => { r.setSize(innerWidth, innerHeight); G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix(); });
   Input.init(r.domElement);
-  UI.loading('Building the town of Deurali…', 0.2); await frame();
+  UI.loading('Building the city of Mahanagar…', 0.2); await frame();
   G.world = new World(1337).build(G.scene);
   UI.loading('Lighting the valley…', 0.6); await frame();
-  G.sky = new SkySystem(G.scene); Route.init(G.scene);
-  UI.loading('Loading real-sky lighting and 3D people…', 0.7); await frame(); await loadHumanAssets(); Realism.init(r, G.scene); G.Realism = Realism; G.sky.sun.shadow.mapSize.set(G.settings.shadowSize, G.settings.shadowSize);
+  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); Banter.init();
+  UI.loading('Loading real-sky lighting and 3D people…', 0.7); await frame(); await Promise.all([loadHumanAssets(), loadModels()]); Realism.init(r, G.scene); G.Realism = Realism; G.sky.sun.shadow.mapSize.set(G.settings.shadowSize, G.settings.shadowSize);
   G.campaign = newCampaign(); G.campaign.time = 17 * 60 + 30; // menu backdrop at golden hour
   UI.loading('Starting traffic and people…', 0.8); await frame();
   G.traffic = new Traffic(G.settings.traffic); G.npcs = new Population(G.settings.npcs);
   G.events.on('settings', applySettings);
   setupNetHandlers();
-  // served by the SECTION C server (Render etc.)? then multiplayer uses that same server
-  G.relayProbe = !location.protocol.startsWith('http') ? Promise.resolve() : fetch('sectionc-info').then(r => r.ok ? r.json() : null).then(j => { if (j && j.peer) G.sameOriginPeer = true; if (j && j.relay) G.relay = true; }).catch(() => {});
+  // served by the MAHANAGAR server (Render etc.)? then multiplayer uses that same server
+  G.relayProbe = !location.protocol.startsWith('http') ? Promise.resolve() : fetch('mahanagar-info').then(r => r.ok ? r.json() : null).then(j => { if (j && j.peer) G.sameOriginPeer = true; if (j && j.relay) G.relay = true; }).catch(() => {});
   UI.loading('Ready', 1); await frame();
   UI.mainMenu();
   last = performance.now(); requestAnimationFrame(loop);
@@ -75,11 +79,11 @@ export function startSession({ campaign, slot, assignments, names = {} }) {
   G.campaign = campaign; G.slot = slot;
   Interact.list.clear(); Interact.remote = []; for (const a of Object.values(G.actors)) a.activity = null;
   for (const v of G.vehicles) v.remove(); G.vehicles = [];
-  G.npcs.clearNamed();
+  G.npcs.clearNamed(); Combat.reset(); G.missionVehicles = [];
   for (const c of CHARACTERS) {
     if (!G.actors[c.id]) G.actors[c.id] = new Actor(c.id, G.scene);
     const a = G.actors[c.id]; a.buildModel(G.scene);
-    a.control = assignments[c.id] || 'ai'; a.vehicle = null; a.seat = -1; a.task = null; a.netT = null;
+    a.control = assignments[c.id] || 'ai'; a.vehicle = null; a.seat = -1; a.task = null; a.netT = null; a.hp = 100; a.armor = 0; a.downT = 0; a.weapon = 'fists'; a.clip = {};
     if (a.control === 'local') G.localId = c.id;
     a.setTag(names[c.id] ? `${c.short || CHAR[c.id].short} · ${names[c.id]}` : CHAR[c.id].short + (a.control === 'ai' ? ' (AI)' : ''));
   }
@@ -99,6 +103,7 @@ export function startSession({ campaign, slot, assignments, names = {} }) {
     CHARACTERS.forEach((c, i) => { const a = G.actors[c.id], f = (i - 1.5) * 1.3; a.place(spot.x + sx * 2.6 + Math.sin(spot.yaw) * f, spot.z + sz * 2.6 + Math.cos(spot.yaw) * f, spot.yaw + Math.PI / 2); });
     Cam.yaw = spot.yaw - Math.PI / 2 + 0.4;
   }
+  Combat.arms(); if (G.campaign.mission >= 3) { Combat.give('pistol', 0); } local().weapon = Combat.owned().includes('pistol') ? 'pistol' : 'fists';
   G.missions = new MissionSystem(); G.missions.refreshStarts();
   setupWorldInteractables();
   G.running = true; G.inMenu = false; G.paused = false;
@@ -162,9 +167,10 @@ G.roadSpotNear = roadSpotNear;
 G.resetVehicle = (a = local()) => { const v = a?.vehicle; if (!v) return G.events.emit('toast', 'Get in a vehicle first'); const sp = roadSpotNear(v.pos, 600); v.pos.set(sp.x, G.world.height(sp.x, sp.z), sp.z); v.yaw = sp.yaw; v.speed = 0; G.events.emit('toast', 'Vehicle moved back onto the road'); };
 function freeSpotNear(p, start = 6) { for (let t = 0; t < 40; t++) { const ang = t * 0.7, rr = start + t * 0.5, x = p.x + Math.cos(ang) * rr, z = p.z + Math.sin(ang) * rr; if (!G.world.query(x, z, 3).size && !G.vehicles.some(v => v.pos.distanceTo(new THREE.Vector3(x, v.pos.y, z)) < 5)) return { x, z }; } return { x: p.x + 5, z: p.z + 5 }; }
 G.events.on('missionStart', () => { if (G.isHost && G.running) G.spawnTeamVan(); });
+G.events.on('respawned', (a) => { if (G.isHost && G.missions?.active && a.control !== 'ai') G.missions.failNow(`${a.def.short} was taken to hospital.`); });
 
 G.vehicleEnter = (a, v, seat) => {
-  if (a.vehicle) return; if (seat == null) seat = v.freeSeat(0); if (seat < 0 || v.seats[seat] != null) return;
+  if (a.vehicle || v.wrecked || a.downT > 0) return; if (seat == null) seat = v.freeSeat(0); if (seat < 0 || v.seats[seat] != null) return;
   v.seats[seat] = a.id; a.vehicle = v; a.seat = seat; a.speed = 0;
   if (seat === 0 && a.control === 'local') Audio.setEngine(true, 0);
 };
@@ -217,6 +223,8 @@ function setupWorldInteractables() {
     get label() { const v = nearestVehicle(local()); return v ? `${v.driver ? 'Ride in' : 'Drive'} ${v.def.name}` : 'Enter vehicle'; },
     local: true, inVehicle: false,
     act: (a) => { const v = nearestVehicle(a); if (!v) return; if (G.isHost) G.vehicleEnter(a, v, v.freeSeat(0)); else G.net.send({ t: 'enterVeh', id: v.id }); } });
+  Interact.add({ owner: 'world', x: POI.lab.entrance.x, z: POI.lab.entrance.z, r: 3.5, label: 'Gun shop: buy weapons, ammo & armour', local: true, act: () => UI.open('gunshop') });
+  Interact.add({ owner: 'world', x: POI.hospital.entrance.x, z: POI.hospital.entrance.z, r: 3, label: 'Hospital: heal (Rs 100)', local: true, act: (a) => { if (G.profile.money < 100) return UI.toast('Not enough money'); G.profile.money -= 100; a.hp = 100; if (!G.isHost) G.net?.send({ t: 'buyMed' }); UI.toast('Healed'); } });
   // stations inside POIs
   for (const p of Object.values(POI)) for (const s of p.stations || []) {
     const fn = STATION[s.id]; if (!fn) continue;
@@ -227,7 +235,7 @@ function setupWorldInteractables() {
     if (G.profile.collectibles.includes(c.id)) continue;
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.05, 16), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2, emissive: 0x332200 }));
     m.rotation.x = Math.PI / 2; m.position.set(c.x, G.world.height(c.x, c.z) + 0.8, c.z); G.scene.add(m); c.mesh = m;
-    Interact.add({ id: 'col_' + c.id, owner: 'world', x: c.x, z: c.z, r: 1.8, label: 'Pick up old coin', local: true, act: () => { G.profile.collectibles.push(c.id); G.scene.remove(m); Interact.remove('col_' + c.id); G.profile.money += 50; Audio.success(); G.events.emit('toast', `Old Deurali coin ${G.profile.collectibles.length}/20 (+Rs 50)`); } });
+    Interact.add({ id: 'col_' + c.id, owner: 'world', x: c.x, z: c.z, r: 1.8, label: 'Pick up old coin', local: true, act: () => { G.profile.collectibles.push(c.id); G.scene.remove(m); Interact.remove('col_' + c.id); G.profile.money += 50; Audio.success(); G.events.emit('toast', `Old Mahanagar coin ${G.profile.collectibles.length}/20 (+Rs 50)`); } });
   }
   // talk to townspeople & sit on benches (dynamic targets)
   Interact.add({ id: 'npctalk', owner: 'world', x: 0, z: 0, r: 99999, local: true, inVehicle: false,
@@ -272,6 +280,7 @@ function nearestAnyVehicle() { const a = local(); let b = null, bd = 25; for (co
 export function endSession(reason) {
   if (G.isHost && G.running && G.slot !== 'joined') { G.campaign.pos = { x: local().pos.x, z: local().pos.z }; saveAll(); }
   if (G.slot === 'joined') saveAll();
+  G.slot = null; // menus never write the last game's slot again
   G.net?.close(); G.net = null; G.isHost = true;
   G.missions?.abandon?.(); G.running = false; G.inMenu = true;
   Interact.list.clear();
@@ -288,13 +297,18 @@ function setupNetHandlers() {
       const a = G.actors[p.char]; if (!a || a.control !== 'remote') return;
       const maxJump = (a.vehicle ? 80 : 14) * 0.25 + 4; const dist = Math.hypot(d.x - a.pos.x, d.z - a.pos.z);
       if (a.netT && dist > maxJump && !d.tp) { n.sendTo(p.char, { t: 'correct', x: a.pos.x, z: a.pos.z }); return; }
-      a.netT = d;
+      a.netT = d; if (d.ak != null) a.aimK = d.ak;
       if (d.v && a.vehicle && a.seat === 0 && a.vehicle.id === d.v.id) { const v = a.vehicle; v.netT = d.v; }
     });
     n.on('act', (d, p) => { const a = G.actors[p.char]; if (a) Interact.remoteAct(d.id, a); });
     n.on('exitVeh', (d, p) => { const a = G.actors[p.char]; if (a) G.vehicleExit(a); });
     n.on('enterVeh', (d, p) => { const a = G.actors[p.char], v = G.vehicles.find(x => x.id === d.id); if (a && v && v.pos.distanceTo(a.pos) < v.def.len / 2 + 4) G.vehicleEnter(a, v, v.freeSeat(0)); });
     n.on('dlgNext', () => Dialogue.advance());
+    n.on('shoot', (d, p) => { const a = G.actors[p.char]; if (a) Combat.remoteShot(a, d); });
+    n.on('melee', (d, p) => { const a = G.actors[p.char]; if (a) { a.slapT = 0.4; Combat.meleeHost(a); } });
+    n.on('weapon', (d, p) => { const a = G.actors[p.char]; if (a && WEAPONS[d.w]) a.weapon = d.w; });
+    n.on('buyArmor', (d, p) => { const a = G.actors[p.char]; if (a) a.armor = 100; });
+    n.on('buyMed', (d, p) => { const a = G.actors[p.char]; if (a) a.hp = 100; });
     n.on('slap', (d, p) => G.doSlap(p.char));
     n.on('slapfx', (d) => G.slapFx(d.from, d.to));
     n.on('dlgSkip', () => Dialogue.skip());
@@ -306,15 +320,24 @@ function setupNetHandlers() {
     n.handlers.playerLeft = (p) => { const a = G.actors[p.char]; if (a) { a.control = 'ai'; a.netT = null; a.setTag(a.def.short + ' (AI)'); } };
     // client-side handlers (messages from host)
     n.on('snap', (d) => applySnapshot(d));
-    n.on('correct', (d) => { const a = local(); if (a) a.place(d.x, d.z, a.yaw); });
+    n.on('correct', (d) => { const a = local(); if (!a) return; const go = () => { a.place(d.x, d.z, a.yaw); a.tp = true; }; if (d.respawn != null || d.busted != null) { G.events.emit('fade', 1.4); setTimeout(go, 600); const loss = d.respawn ?? d.busted; G.profile.money = Math.max(0, G.profile.money - loss); UI.toast(d.busted != null ? `BUSTED! Fine paid: Rs ${loss}` : `You woke up at the hospital (-Rs ${loss})`); } else go(); });
+    n.on('shotfx', (d) => Combat.shotFx(d));
+    n.on('hitmark', (d) => G.events.emit('hitmark', d.k));
+    n.on('boom', (d) => Combat.boomFx(d));
+    n.on('give', (d) => Combat.giveRemote(d.p));
+    n.on('giveW', (d) => Combat.give(d.w, d.n));
+    n.on('cash', (d) => { G.profile.money += d.n; UI.toast(`+Rs ${d.n}`); });
+    n.on('bark', (d) => G.events.emit('bark', d.who, d.text));
+    n.on('enemySay', (d) => G.events.emit('enemySay', d.name, d.text));
     n.on('dlg', (d) => { if (d.line) Dialogue.show(d.line); else { G.dialogueActive = false; Cam.cine = null; G.events.emit('dialogue', null); } });
     n.on('toast', (d) => UI.toast(d.text));
     n.on('evidence', (d) => { if (!G.campaign.evidence.includes(d.ev)) G.campaign.evidence.push(d.ev); G.events.emit('evidence', d.ev, d.by); });
     n.on('mstart', (d) => { const m = (G.missions && [...(G.missions.available?.() || [])].find(x => x.id === d.id)); G.events.emit('missionStart', m || { title: 'Mission', ch: '' }); });
-    n.on('mdone', (d) => { Object.assign(G.campaign, d.campaign); G.events.emit('missionComplete', { title: 'Mission complete', id: d.id }, { xp: d.xp, money: d.money }); saveAll(); });
+    n.on('mdone', (d) => { if (d.unlock) for (const w of [].concat(d.unlock)) Combat.give(w); Object.assign(G.campaign, d.campaign); G.events.emit('missionComplete', { title: 'Mission complete', id: d.id }, { xp: d.xp, money: d.money }); saveAll(); });
     n.on('reward', (d) => { G.missions.applyReward(d.r); saveAll(); });
     n.on('openUI', (d) => G.events.emit('openUI', d.kind, d.s, (ok, idx) => n.send({ t: 'uiResult', ok, idx })));
     n.on('mabandon', () => UI.toast('Mission abandoned by host'));
+    n.on('mjump', (d) => { Object.assign(G.campaign, d.campaign); const me = local(); if (me) { if (me.vehicle) G.vehicleExit(me, true); me.place(d.x + 2 + Math.random() * 3, d.z + 2 + Math.random() * 3); } UI.toast('Host moved the crew to: ' + d.title); saveAll(); });
     n.onEnd = (reason) => endSession(reason || 'Disconnected');
     return n;
   };
@@ -329,13 +352,13 @@ function makeSnapshot() {
     v: [...G.vehicles, ...(G.missionVehicles || [])].map(v => ({ id: v.id, ty: v.type, c: v.color, x: r(v.pos.x), y: r(v.pos.y), z: r(v.pos.z), yaw: r(v.yaw), sp: r(v.speed), st: r(v.steer), hp: Math.round(v.health), m: !!v.mission })),
     n: [...G.npcs.named.values()].map(n => ({ id: n.id, nm: n.name, x: r(n.pos.x), z: r(n.pos.z), yaw: r(n.yaw), st: n.state, sp: r(n.speed) })),
     time: Math.round(G.campaign.time * 10) / 10, day: G.campaign.day, w: G.sky.weather,
-    m: G.missions.view(), i: Interact.snapshot(), mission: G.campaign.mission, flags: G.campaign.flags,
+    m: G.missions.view(), i: Interact.snapshot(), mission: G.campaign.mission, flags: G.campaign.flags, cb: Combat.snapshot(), turf: G.campaign.turf || [],
   };
 }
 function applySnapshot(d) {
   G.campaign.time = d.time; G.campaign.day = d.day; G.campaign.mission = d.mission; G.campaign.flags = d.flags;
   if (G.sky.weather !== d.w) G.sky.setWeather(d.w, true);
-  G.remoteMission = d.m; Interact.remote = d.i.map(o => ({ ...o, act: null }));
+  G.remoteMission = d.m; Interact.remote = d.i.map(o => ({ ...o, act: null })); Combat.applySnapshot(d.cb); G.campaign.turf = d.turf;
   for (const s of d.a) {
     const a = G.actors[s.id]; if (!a) continue;
     if (s.id === G.localId) { // host decides seats
@@ -367,10 +390,10 @@ function loop(now) {
   requestAnimationFrame(loop);
   const minFrame = 1000 / (G.settings.fpsLimit || 60) - 1;
   if (now - last < minFrame) return;
-  const dt = Math.min(0.05, (now - last) / 1000) * (G.timeScale || 1); last = now; // timeScale is a test hook G.dt = dt; G.t += dt;
+  const dt = Math.min(0.05, (now - last) / 1000) * (G.timeScale || 1); last = now; G.dt = dt; G.t += dt; // timeScale is a test hook
   Input.pollPad();
   try { update(dt); } catch (e) { console.error('[loop]', e); }
-  Realism.render();
+  if (!window.MAHANAGAR_NORENDER || (G.frameN = (G.frameN || 0) + 1) % 30 === 0) Realism.render(); // tests can skip drawing to run the simulation fast
   Input.endFrame();
 }
 
@@ -402,10 +425,12 @@ function update(dt) {
     for (const v of G.missionVehicles || []) { if (G.isHost) v.physics(dt); v.sync(); }
     if (G.isHost) { Dialogue.update(dt); G.missions.update(dt); }
     if (!G.isHost) for (const n of G.npcs.named.values()) if (n.netT) { const k = Math.min(1, dt * 8); n.pos.x = lerp(n.pos.x, n.netT.x, k); n.pos.z = lerp(n.pos.z, n.netT.z, k); n.pos.y = G.world.height(n.pos.x, n.pos.z); n.yaw = n.netT.yaw; n.state = n.netT.st; n.speed = n.netT.sp; }
+    G.world.outer?.update(Object.values(G.actors).map(a => a.pos));
     G.traffic.update(dt, me.pos); G.npcs.update(dt, me.pos);
     G.world.updateDoors(dt, [...Object.values(G.actors).map(a => a.pos), ...[...G.npcs.named.values()].map(n => n.pos)]);
   }
   for (const a of Object.values(G.actors)) a.syncModel(dt);
+  Combat.update(sim ? dt : 0); if (sim) Banter.update(dt);
   if (G.mapCam) { // 3D map view (from the map screen)
     const m = G.mapCam, cam = G.camera, gy = G.world.height(m.tx, m.tz);
     cam.position.set(m.tx + Math.sin(m.yaw) * Math.cos(m.pitch) * m.dist, gy + (m.ty || 0) + Math.sin(m.pitch) * m.dist, m.tz + Math.cos(m.yaw) * Math.cos(m.pitch) * m.dist);
@@ -426,7 +451,7 @@ function update(dt) {
   if (G.net) {
     G.net.tick(G.dt / (G.timeScale || 1));
     if (G.isHost) { snapT -= dt; if (snapT <= 0) { snapT = 1 / 12; G.net.broadcast(makeSnapshot()); } }
-    else { stateT -= dt; if (stateT <= 0) { stateT = 1 / 15; const v = me.vehicle && me.seat === 0 ? { id: me.vehicle.id, x: me.vehicle.pos.x, y: me.vehicle.pos.y, z: me.vehicle.pos.z, yaw: me.vehicle.yaw, sp: me.vehicle.speed, st: me.vehicle.steer, hp: me.vehicle.health } : null; G.net.send({ t: 'state', x: me.pos.x, y: me.pos.y, z: me.pos.z, yaw: me.yaw, st: me.state, sp: me.speed, v }); } }
+    else { stateT -= dt; if (stateT <= 0) { stateT = 1 / 15; const v = me.vehicle && me.seat === 0 ? { id: me.vehicle.id, x: me.vehicle.pos.x, y: me.vehicle.pos.y, z: me.vehicle.pos.z, yaw: me.vehicle.yaw, sp: me.vehicle.speed, st: me.vehicle.steer, hp: me.vehicle.health } : null; G.net.send({ t: 'state', x: me.pos.x, y: me.pos.y, z: me.pos.z, yaw: me.yaw, st: me.state, sp: me.speed, v, ak: +(me.aimK || 0).toFixed(2), tp: me.tp || undefined }); me.tp = false; } }
   }
   // remote drivers' vehicles on the host
   if (G.isHost) for (const v of G.vehicles) { const d = v.driver && G.actors[v.driver]; if (d && d.control === 'remote' && v.netT) { const s = v.netT, k = Math.min(1, dt * 10); v.pos.x = lerp(v.pos.x, s.x, k); v.pos.y = lerp(v.pos.y, s.y, k); v.pos.z = lerp(v.pos.z, s.z, k); v.yaw += angDiff(v.yaw, s.yaw) * k; v.speed = s.sp; v.steer = s.st; } }
@@ -446,6 +471,6 @@ function interpActor(a, dt) {
   if (Math.hypot(a.pos.x - s.x, a.pos.z - s.z) > 20) { a.pos.set(s.x, s.y, s.z); }
 }
 
-Object.assign(window.SECTION_C_DEBUG, { Dialogue, Interact, Cam, UI, Route });
+Object.assign(window.MAHANAGAR_DEBUG, { Dialogue, Interact, Cam, UI, Route, BASES, endSession });
 G.startSession = startSession; G.endSession = endSession;
 boot().catch(e => { console.error(e); UI.fatal(e); });

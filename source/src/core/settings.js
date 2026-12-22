@@ -3,7 +3,7 @@ import { store } from './util.js';
 
 export const DEFAULT_BINDS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', crouch: 'ControlLeft',
-  jump: 'Space', interact: 'KeyE', vehicle: 'KeyF', flashlight: 'KeyL', action: 'KeyR', camera: 'KeyV', map: 'KeyM',
+  jump: 'Space', interact: 'KeyE', vehicle: 'KeyF', flashlight: 'KeyL', action: 'KeyG', reload: 'KeyR', nextWeapon: 'KeyQ', prevWeapon: 'KeyZ', fire: 'NumpadEnter', aim: 'NumpadAdd', shop: 'KeyB', camera: 'KeyV', map: 'KeyM',
   inventory: 'KeyI', phone: 'Tab', pause: 'Escape', journal: 'KeyJ', caseboard: 'KeyC', handbrake: 'Space', horn: 'KeyH',
 };
 
@@ -36,15 +36,15 @@ export function defaultSettings() {
     master: 0.8, music: 0.45, sfx: 0.8, dialogue: 1.0, voicesOn: true, npcVoices: true,
     mouseSens: 1.0, padSens: 1.0, invertY: false, cameraMode: 'third', camDist: 5.5,
     subtitleSize: 18, subtitleBg: true, uiScale: 1.0, colorblind: false, reduceMotion: false,
-    aiDifficulty: 'normal', touchMode: 'auto', gpsRoute: true, clueMarkers: true, binds: { ...DEFAULT_BINDS }, playerName: 'Player' + Math.floor(Math.random() * 900 + 100),
+    aiDifficulty: 'normal', touchMode: 'auto', gpsRoute: true, aimAssist: 'auto', lang: 'en', clueMarkers: true, binds: { ...DEFAULT_BINDS }, playerName: 'Player' + Math.floor(Math.random() * 900 + 100),
     peerHost: '', peerPort: '', peerPath: '/', peerSecure: true, turnUrl: '', turnUser: '', turnPass: '',
   };
 }
 
 export function loadSettings() {
-  const s = { ...defaultSettings(), ...(store.get('sectionc_settings') || {}) };
+  const s = { ...defaultSettings(), ...(store.get('mahanagar_settings') || {}) };
   s.binds = { ...DEFAULT_BINDS, ...(s.binds || {}) };
   G.settings = s; return s;
 }
-export function saveSettings() { store.set('sectionc_settings', G.settings); G.events.emit('settings'); }
+export function saveSettings() { store.set('mahanagar_settings', G.settings); G.events.emit('settings'); }
 export function applyPreset(name) { Object.assign(G.settings, PRESETS[name], { preset: name }); saveSettings(); }

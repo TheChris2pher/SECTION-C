@@ -1,7 +1,7 @@
-// SECTION C — shared game context. Every system reads/writes through G so that
+// MAHANAGAR — shared game context. Every system reads/writes through G so that
 // gameplay, networking, presentation and persistence stay loosely coupled.
-export const GAME_TITLE = 'SECTION C';
-export const GAME_VERSION = '0.1.0';
+export const GAME_TITLE = 'MAHANAGAR';
+export const GAME_VERSION = '1.0.0';
 export const SAVE_VERSION = 1;
 
 class Emitter {

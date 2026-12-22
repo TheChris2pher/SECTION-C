@@ -15,6 +15,24 @@ function pickVoice(slot, female) {
   const list = pool.length ? pool : voiceList; return list.length ? list[slot % list.length] : null;
 }
 
+// ---- recorded voice pack (voices/<lang>/<hash>.mp3, made by make_voices) -------------
+// If the pack is next to index.html, every line is played from its MP3 (natural neural voices);
+// otherwise the browser's own speech voice is used, as before.
+export const voiceKey = (t) => { let h = 2166136261 >>> 0; for (const ch of String(t)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
+let pack = null, lineAudio = null, barkAudio = null; // pack: null = unknown, true / false
+function probePack() { if (pack !== null || probePack.busy) return; probePack.busy = true; try { const a = new window.Audio(); a.preload = 'auto'; a.oncanplaythrough = () => { pack = true; }; a.onerror = () => { pack = false; }; a.src = 'voices/probe.mp3'; setTimeout(() => { if (pack === null) pack = false; }, 6000); } catch { pack = false; } }
+probePack();
+function playPack(text, bark, vol, charId, opts) {
+  if (pack !== true) return false;
+  const lang = G.settings.lang === 'ne' ? 'ne' : 'en', a = new window.Audio(`voices/${lang}/${voiceKey(text)}.mp3`);
+  a.volume = Math.max(0, Math.min(1, vol));
+  if (bark) { if (barkAudio && !barkAudio.paused && !barkAudio.ended) return true; barkAudio = a; }
+  else { try { lineAudio?.pause(); } catch {} lineAudio = a; }
+  a.onerror = () => fallbackSpeak(charId, text, opts);
+  a.play().catch(() => {}); return true;
+}
+let fallbackSpeak = () => {};
+
 function noiseBuf() { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
 
 export const Audio = {
@@ -56,6 +74,29 @@ export const Audio = {
   fail() { this.beep(220, 0.3, 'sawtooth', 0.08); },
   step(surface = 0) { if (!ctx) return; this.beep(90 + Math.random() * 40, 0.05, 'triangle', 0.05 + surface * 0.02); },
   slap() { if (!ctx) return; const b = ctx.createBuffer(1, ctx.sampleRate * 0.08, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; g.gain.value = 0.5; s.buffer = b; s.connect(f).connect(g).connect(sfxG); s.start(); },
+  // gunshot: filtered noise burst + low thump; vol falls off with distance
+  shot(kind = 'pistol', dist = 0) {
+    if (!ctx) return; const t = ctx.currentTime, k = { pistol: [1800, 0.16, 0.45], smg: [2400, 0.09, 0.32], rifle: [1500, 0.2, 0.55], shotgun: [900, 0.3, 0.7], sniper: [1200, 0.35, 0.7] }[kind] || [1800, 0.16, 0.45];
+    const vol = k[2] * Math.max(0.04, 1 - dist / 220); const len = k[1];
+    const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    const src = ctx.createBufferSource(); src.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = k[0] * (1 - Math.min(0.7, dist / 300));
+    const g = ctx.createGain(); g.gain.value = vol; src.connect(f).connect(g).connect(sfxG); src.start(t);
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12); og.gain.setValueAtTime(vol * 0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.15); o.connect(og).connect(sfxG); o.start(t); o.stop(t + 0.2);
+  },
+  punch() { if (!ctx) return; this.beep(120, 0.08, 'triangle', 0.25); this.beep(70, 0.1, 'sine', 0.2); },
+  click() { this.beep(2400, 0.02, 'square', 0.05); },
+  boom(dist = 0) {
+    if (!ctx) return; const t = ctx.currentTime, vol = 0.9 * Math.max(0.05, 1 - dist / 400);
+    const b = ctx.createBuffer(1, ctx.sampleRate * 1.4, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+    const src = ctx.createBufferSource(); src.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; const g = ctx.createGain(); g.gain.value = vol; src.connect(f).connect(g).connect(sfxG); src.start(t);
+  },
+  siren(on) {
+    if (!ctx) return;
+    if (on && !this._sir) { const o = ctx.createOscillator(), l = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 700; l.frequency.value = 0.8; lg.gain.value = 250; l.connect(lg).connect(o.frequency); g.gain.value = 0.025; o.connect(g).connect(sfxG); o.start(); l.start(); this._sir = { o, l, g }; }
+    if (!on && this._sir) { this._sir.o.stop(); this._sir.l.stop(); this._sir = null; }
+  },
+  sirenVol(v) { if (this._sir) this._sir.g.gain.setTargetAtTime(0.03 * v, ctx.currentTime, 0.3); },
   horn() { this.beep(415, 0.35, 'square', 0.08); this.beep(523, 0.35, 'square', 0.05); },
   setEngine(on, rpm = 0, type = 1) {
     if (!ctx) return; const t = ctx.currentTime;
@@ -81,7 +122,13 @@ export const Audio = {
     musicTimer = setInterval(tick, beat * 1000);
   },
   speak(charId, text, opts = {}) {
-    if (!G.settings.voicesOn || !window.speechSynthesis) return;
+    if (!G.settings.voicesOn) return;
+    if (playPack(text, !!opts.bark, G.settings.dialogue * G.settings.master * (opts.vol ?? 1), charId, opts)) return;
+    this.tts(charId, text, opts);
+  },
+  stopVoice() { try { lineAudio?.pause(); barkAudio?.pause(); } catch {} },
+  tts(charId, text, opts = {}) {
+    if (!window.speechSynthesis) return;
     try {
       if (!opts.bark) speechSynthesis.cancel(); else if (speechSynthesis.speaking) return;
       const u = new SpeechSynthesisUtterance(text.replace(/\(.*?\)/g, '')); const v = VOICE[charId] || { pitch: opts.pitch ?? 1, rate: opts.rate ?? 1, slot: opts.slot ?? 4 };
@@ -90,5 +137,6 @@ export const Audio = {
       speechSynthesis.speak(u);
     } catch {}
   },
-  stopSpeech() { try { speechSynthesis.cancel(); } catch {} },
+  stopSpeech() { try { speechSynthesis.cancel(); } catch {} this.stopVoice(); },
 };
+fallbackSpeak = (id, text, opts) => Audio.tts(id, text, opts || {});

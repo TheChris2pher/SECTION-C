@@ -1,5 +1,5 @@
-# Render Blueprint: one free web service that serves the game AND the multiplayer
-# connection server on the same address. Render → New → Blueprint → pick this repo.
+# Render Blueprint: one free web service that serves the game AND the multiplayer relay.
+# Render -> New -> Blueprint -> pick this repository.
 services:
   - type: web
     name: section-c

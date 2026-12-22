@@ -6,6 +6,7 @@ import { Audio } from '../core/audio.js';
 import { clamp, lerp, angDiff, rng } from '../core/util.js';
 import { LINES } from '../world/world.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { carModel } from '../world/models.js';
 
 export const VTYPES = {
   sedan:   { name: 'Suzuki-style Sedan', price: 0, len: 4.4, wid: 1.8, hgt: 1.4, max: 38, acc: 9, brake: 18, turn: 1.9, grip: 6, mass: 1, seats: 4, color: '#c8c8c8', camD: 7, camH: 2.0, kind: 'car', engine: 1 },
@@ -71,7 +72,7 @@ export class Vehicle {
   constructor(type, x, z, yaw = 0, opts = {}) {
     this.id = opts.id || ('v' + (VID++)); this.type = type; this.def = VTYPES[type];
     this.color = opts.color || this.def.color;
-    const m = buildModel(this.def, this.color); this.model = m; G.scene.add(m.g);
+    const m = carModel(type, this.def, this.color) || buildModel(this.def, this.color); this.model = m; G.scene.add(m.g);
     this.pos = new THREE.Vector3(x, G.world.height(x, z), z); this.yaw = yaw; this.speed = 0; this.steer = 0; this.pitch = 0; this.roll = 0;
     this.seats = new Array(this.def.seats).fill(null); this.health = 100; this.owner = opts.owner || null; this.tag = opts.tag || null;
     this.lightsOn = false; this.headlight = null; this.netT = null; this.persist = opts.persist ?? true;
@@ -94,6 +95,7 @@ export class Vehicle {
   }
   physics(dt) {
     const d = this.def, inp = this.input || { thr: 0, st: 0, hb: false };
+    if (this.wrecked) { this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 10 * dt); this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt; return this.settle(dt); }
     if (!this.driver && !this.ai) { // nobody driving: brake to a stop (no ghost-riding bikes)
       inp.thr = 0; inp.st = 0; this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 14 * dt);
       if (d.kind === 'bike' && Math.abs(this.speed) < 0.5) { this.roll = lerp(this.roll, 0.16, dt * 3); this.input = null; return this.settle(dt); } // on its side-stand
@@ -138,9 +140,9 @@ export class Vehicle {
     const g = this.model.g; g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0);
     this.model.body.rotation.set(this.pitch + (this.bodyPitch || 0), 0, this.roll);
     for (const w of this.model.wheels) w.rotation.x += this.speed * 0.05;
-    const dmg = this.health < 50; if (dmg !== this._dmg) { this._dmg = dmg; this.model.body.children[0].material = M(dmg ? '#5a5a55' : this.color, dmg ? 0.9 : 0.35, dmg ? 0.1 : 0.5); }
+    const dmg = this.health < 50; if (dmg !== this._dmg) { this._dmg = dmg; if (this.model.glb) { for (const p of this.model.paint) p.material.color.set(dmg ? '#5a5a55' : this.color); } else this.model.body.children[0].material = M(dmg ? '#5a5a55' : this.color, dmg ? 0.9 : 0.35, dmg ? 0.1 : 0.5); }
   }
-  setLights(on) { for (const l of this.model.lights) l.material = M(on ? '#ffffcc' : '#e8e8d8', 0.2, 0); this.lightsOn = on; }
+  setLights(on) { if (on === this.lightsOn) return; if (this.model.glb) { for (const l of this.model.lights) { l.material.emissive = new THREE.Color(on ? '#fff2c0' : '#000000'); l.material.emissiveIntensity = on ? 2 : 0; } } else for (const l of this.model.lights) l.material = M(on ? '#ffffcc' : '#e8e8d8', 0.2, 0); this.lightsOn = on; }
   remove() { G.scene.remove(this.model.g); }
 }
 

@@ -4,20 +4,20 @@
 // code; public matchmaking scans a set of well-known public room ids.
 import Peer from 'peerjs';
 import { RelayPeer } from './relay.js';
-// on the SECTION C server (Render etc.) use the WebSocket relay; elsewhere direct WebRTC
+// on the MAHANAGAR server (Render etc.) use the WebSocket relay; elsewhere direct WebRTC
 const makePeer = (id) => G.relay ? new RelayPeer(id) : (id ? new Peer(id, peerOptions()) : new Peer(peerOptions()));
 import { G, GAME_VERSION } from '../core/ctx.js';
 import { makeCode } from '../core/util.js';
 import { CHARACTERS } from '../actors/characters.js';
 
-const PREFIX = 'sectionc-v1-';
+const PREFIX = 'mahanagar-v1-';
 const PUBLIC_ROOMS = 8;
 
 function peerOptions() {
   const s = G.settings, o = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
   if (s.turnUrl) o.config.iceServers.push({ urls: s.turnUrl.split(',').map(x => x.trim()), username: s.turnUser, credential: s.turnPass });
-  // when the game is served by the SECTION C server (e.g. on Render), use its own connection server
-  if (!s.peerHost && G.sameOriginPeer) { o.host = location.hostname; o.port = location.port ? +location.port : (location.protocol === 'https:' ? 443 : 80); o.path = '/sectionc'; o.secure = location.protocol === 'https:'; return o; }
+  // when the game is served by the MAHANAGAR server (e.g. on Render), use its own connection server
+  if (!s.peerHost && G.sameOriginPeer) { o.host = location.hostname; o.port = location.port ? +location.port : (location.protocol === 'https:' ? 443 : 80); o.path = '/mahanagar'; o.secure = location.protocol === 'https:'; return o; }
   if (s.peerHost) { o.host = s.peerHost; if (s.peerPort) o.port = +s.peerPort; o.path = s.peerPath || '/'; o.secure = !!s.peerSecure; }
   return o;
 }
@@ -34,7 +34,7 @@ export class Net {
 
   // ---------------- HOST ----------------
   async host(code = makeCode(), isPublic = false) {
-    await G.relayProbe; // wait until we know whether the SECTION C relay server is available
+    await G.relayProbe; // wait until we know whether the MAHANAGAR relay server is available
     return timeout(new Promise((res, rej) => {
       const p = makePeer(PREFIX + code);
       p.on('open', () => { this.peer = p; this.isHost = true; this.code = code; this.isPublic = isPublic; G.isHost = true; this.initLobby(); res(code); });

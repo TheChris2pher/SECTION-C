@@ -1,5 +1,5 @@
 // Relay transport: same interface as the parts of PeerJS the game uses, but every
-// message travels through the SECTION C server over a WebSocket. Works behind any
+// message travels through the MAHANAGAR server over a WebSocket. Works behind any
 // home router / NAT / mobile network, because players never connect to each other directly.
 class Emitter {
   constructor() { this.h = {}; }

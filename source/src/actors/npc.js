@@ -6,6 +6,14 @@ import * as THREE from 'three';
 import { G, local } from '../core/ctx.js';
 import { rng, lerp, angDiff } from '../core/util.js';
 import { Human, randomAppearance } from './human.js';
+import { RealHuman, realHumansReady, hasModel } from './realhuman.js';
+// realistic people near the player (limited count for speed); simple ones on Low settings
+let REAL_N = 0;
+function makePerson(look, detail) {
+  const cap = { low: 0, medium: 14, high: 22, ultra: 32 }[G.settings.preset] ?? 14;
+  if (realHumansReady() && look.model && hasModel(look.model) && G.settings.realChars !== false && REAL_N < cap) { REAL_N++; const h = new RealHuman(look); h.real = true; return h; }
+  return new Human(look, detail);
+}
 import { labelSprite } from '../world/textures.js';
 import { Audio } from '../core/audio.js';
 import { POIS } from '../world/world.js';
@@ -14,7 +22,7 @@ const PROFILES = {
   commuter: { speed: 1.5, pause: 0.05 }, shopper: { speed: 1.1, pause: 0.25 }, elder: { speed: 0.8, pause: 0.4 },
   jogger: { speed: 3.2, pause: 0.0 }, worker: { speed: 1.3, pause: 0.15 }, phone: { speed: 1.0, pause: 0.3, act: 'phone' },
 };
-const CHATTER = ['Load-shedding again tonight, they say.', 'Did you hear about the robbery near Asan?', 'Bus fare went up. Again.', 'Namaste!', 'The police were at Hotel Himshikhar all morning.', 'My cousin works at Trishul Cargo, terrible hours.', 'Momo at the bus park is the best.', 'Some say Diyo is a ghost.', 'Strange trucks on the ring road at night lately.'];
+const CHATTER = ['Load-shedding again tonight, they say.', 'Did you hear? Somebody robbed the mall!', 'Bus fare went up. Again.', 'Namaste!', 'They say Chaar Bhai protect Asan Tole now.', 'The President was on TV again. Promises, promises.', 'Momo at the bus park is the best.', 'Stay away from the black jackets, Kaalo Baagh is dangerous.', 'Police everywhere today. Something big happened.']
 const GREET = ['Namaste!', 'Namaste, dai.', 'Ke cha?', 'Sanchai?', 'Good morning!'];
 const ANGRY = ['Oi! Dekhera hidnus na!', 'Eh! Watch where you are going!', 'Ke gareko yo?!', 'Aankha chhaina?', 'Slowly, brother!'];
 const HIT = ['Aaiya! Are you mad?!', 'Bistarai chalau na!', 'Somebody call the police!', 'My leg… I am okay. No thanks to you!'];
@@ -22,16 +30,16 @@ const TALK = [
   ['Namaste! Fine weather today, no?', 'If it rains, the ring road floods. Always.'],
   ['You look lost, bhai. Need directions?', 'Ask at Didi ko Chiya Pasal — she knows everything.'],
   ['Have you tried the momo at the bus park?', 'Buff, extra achar. You will thank me.'],
-  ['People say a lamp is drawn on envelopes at the police station.', 'Diyo, they call him. Ghost or hero, who knows.'],
-  ['Trishul Cargo trucks run every Thursday night.', 'Big trucks, no lights. Strange, no?'],
-  ['My son works at the hospital. Double shifts.', 'This town never sleeps, dai.'],
-  ['The temple bells at six — best alarm clock in Deurali.', 'Come early, before the crowds.'],
+  ['They say four boys from Galli No. 7 beat the Bhairav Gang.', 'Chaar Bhai, people call them. Gangsters or heroes, who knows.'],
+  ['The President\'s convoy passed here this morning.', 'Twenty cars. For one man. Imagine.'],
+  ['My son works at the hospital. Double shifts.', 'This city never sleeps, dai.'],
+  ['The temple bells at six — best alarm clock in Mahanagar.', 'Come early, before the crowds.'],
 ];
 let VOICE_SEED = 0;
 
 export class Npc {
   constructor(look, x, z, opts = {}) {
-    this.model = new Human(look, opts.detail || 'low'); G.scene.add(this.model.root);
+    this.model = makePerson(look, opts.detail || 'low'); G.scene.add(this.model.root);
     this.pos = new THREE.Vector3(x, G.world.height(x, z), z); this.yaw = opts.yaw || 0; this.speed = 0; this.state = 'idle';
     this.name = opts.name || null; this.id = opts.id || null; this.down = 0; this.flee = 0; this.talkT = 0; this.greeted = false; this.activity = opts.activity || null;
     this.voice = { pitch: 0.7 + ((VOICE_SEED * 37) % 10) / 14, rate: 0.9 + ((VOICE_SEED++ * 13) % 6) / 20, female: look.hairStyle === 'long' };
@@ -42,7 +50,7 @@ export class Npc {
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw; this.model.animate(dt, st, this.speed, { talk: this.talking, fidget: this.fidget });
   }
-  remove() { G.scene.remove(this.model.root); }
+  remove() { G.scene.remove(this.model.root); if (this.model.real) REAL_N--; }
   moveTo(dt, tx, tz, speed) {
     const dx = tx - this.pos.x, dz = tz - this.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.3) { this.speed = 0; this.state = 'idle'; return true; }

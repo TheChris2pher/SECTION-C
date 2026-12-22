@@ -1,6 +1,7 @@
-// SECTION C — procedural Nepal-inspired town of "Deurali".
+// MAHANAGAR — procedural Nepal-inspired town of "Mahanagar".
 // Deterministic (seeded) so every multiplayer client builds the identical world.
 import * as THREE from 'three';
+import { Outer, OUTER_POIS } from './outer.js';
 import { G } from '../core/ctx.js';
 import { rng, fbm, smooth, clamp } from '../core/util.js';
 import * as TX from './textures.js';
@@ -31,49 +32,69 @@ export function regionAt(x, z) {
 
 // Points of interest. type: 'int' = enterable interior, 'open' = plaza/outdoor, 'bld' = closed building
 export const POIS = [
-  { id: 'police', name: 'Deurali Police Headquarters', x: -100, z: -100, w: 40, d: 30, type: 'int', furn: 'police', color: '#d8d2c0', sign: '#1f3a7a' },
-  { id: 'lab', name: 'Central Forensic Laboratory', x: 0, z: -100, w: 36, d: 26, type: 'int', furn: 'lab', color: '#e6ebee', sign: '#1f5a5a' },
-  { id: 'hospital', name: 'Bir Memorial Hospital', x: 100, z: -100, w: 44, d: 30, type: 'int', furn: 'hospital', color: '#f0f0ec', sign: '#7a1f1f' },
-  { id: 'bank', name: 'Himal Bank', x: -100, z: 0, w: 30, d: 24, type: 'bld', color: '#cfc4a8', sign: '#2a4a2a' },
-  { id: 'square', name: 'Ratna Square', x: 0, z: 0, w: 60, d: 60, type: 'open' },
-  { id: 'news', name: 'Deurali Times Office', x: 100, z: 0, w: 26, d: 22, type: 'int', furn: 'office', color: '#d9cfb8', sign: '#333333' },
+  { id: 'police', name: 'Mahanagar Police HQ', x: -100, z: -100, w: 40, d: 30, type: 'int', furn: 'police', color: '#d8d2c0', sign: '#1f3a7a' },
+  { id: 'lab', name: 'Thapa Arms (Gun Shop)', x: 0, z: -100, w: 36, d: 26, type: 'int', furn: 'office', color: '#e6ebee', sign: '#1f5a5a' },
+  { id: 'hospital', name: 'City Hospital', x: 100, z: -100, w: 44, d: 30, type: 'int', furn: 'hospital', color: '#f0f0ec', sign: '#7a1f1f' },
+  { id: 'bank', name: 'Rastriya Bank', x: -100, z: 0, w: 30, d: 24, type: 'bld', color: '#cfc4a8', sign: '#2a4a2a' },
+  { id: 'square', name: 'Durbar Chowk', x: 0, z: 0, w: 60, d: 60, type: 'open' },
+  { id: 'news', name: 'Mahanagar TV Station', x: 100, z: 0, w: 26, d: 22, type: 'int', furn: 'office', color: '#d9cfb8', sign: '#333333' },
   { id: 'buspark', name: 'Central Bus Park', x: 200, z: 100, w: 60, d: 60, type: 'open' },
   { id: 'mall', name: 'Sagarmatha Mall', x: -200, z: -200, w: 60, d: 50, type: 'bld', color: '#b8c4cc', sign: '#5a1f6a' },
-  { id: 'cafe', name: 'Chiya Ghar Cafe', x: -100, z: 100, w: 18, d: 14, type: 'int', furn: 'cafe', color: '#e0c9a0', sign: '#6a3a1a' },
+  { id: 'cafe', name: 'Chiya Adda Cafe', x: -100, z: 100, w: 18, d: 14, type: 'int', furn: 'cafe', color: '#e0c9a0', sign: '#6a3a1a' },
   { id: 'motors', name: 'Ringroad Motors', x: 715, z: 0, w: 40, d: 30, type: 'int', furn: 'showroom', color: '#dcdcdc', sign: '#a01f1f' },
-  { id: 'fuel', name: 'Trishuli Fuel Station', x: 715, z: 350, w: 40, d: 30, type: 'open' },
+  { id: 'fuel', name: 'Highway Fuel Depot', x: 715, z: 350, w: 40, d: 30, type: 'open' },
   { id: 'dhaba', name: 'Highway Dhaba', x: -715, z: -100, w: 22, d: 16, type: 'int', furn: 'cafe', color: '#d9b98a', sign: '#7a4a1a' },
-  { id: 'home_krish', name: "Krish's Apartment", x: -350, z: 0, w: 18, d: 14, type: 'int', furn: 'home', color: '#e8c48a', sign: null },
-  { id: 'home_aalok', name: "Aalok's House", x: -550, z: -200, w: 18, d: 14, type: 'int', furn: 'home', color: '#a8c4d8', sign: null },
-  { id: 'school', name: 'Janata Secondary School', x: -350, z: -350, w: 50, d: 30, type: 'bld', color: '#e8d8a8', sign: '#1f4a1f' },
+  { id: 'home_krish', name: "Chaar Bhai Hideout", x: -350, z: 0, w: 18, d: 14, type: 'int', furn: 'home', color: '#e8c48a', sign: null },
+  { id: 'home_aalok', name: "Aalok's Flat", x: -550, z: -200, w: 18, d: 14, type: 'int', furn: 'home', color: '#a8c4d8', sign: null },
+  { id: 'school', name: 'Old School Ground', x: -350, z: -350, w: 50, d: 30, type: 'bld', color: '#e8d8a8', sign: '#1f4a1f' },
   { id: 'park', name: 'Shanti Park', x: -550, z: 100, w: 120, d: 120, type: 'open' },
   { id: 'teashop', name: 'Didi ko Chiya Pasal', x: -350, z: 200, w: 12, d: 10, type: 'int', furn: 'cafe', color: '#c8d890', sign: '#3a5a1a' },
-  { id: 'home_niraj', name: "Niraj's Flat", x: 550, z: -350, w: 16, d: 14, type: 'int', furn: 'home', color: '#b0563a', sign: null, brick: true },
-  { id: 'temple', name: 'Bhairab Dyochhen Temple', x: 350, z: -350, w: 70, d: 70, type: 'open' },
+  { id: 'home_niraj', name: "Niraj's Garage Flat", x: 550, z: -350, w: 16, d: 14, type: 'int', furn: 'home', color: '#b0563a', sign: null, brick: true },
+  { id: 'temple', name: 'Bhairab Temple', x: 350, z: -350, w: 70, d: 70, type: 'open' },
   { id: 'market', name: 'Asan Tole Market', x: 350, z: -550, w: 70, d: 70, type: 'open' },
-  { id: 'home_kushal', name: "Kushal's Home", x: 550, z: -550, w: 16, d: 14, type: 'int', furn: 'home', color: '#a84f35', sign: null, brick: true },
-  { id: 'hotel', name: 'Hotel Himshikhar', x: 0, z: -550, w: 40, d: 30, type: 'int', furn: 'hotel', color: '#e8e0d0', sign: '#6a4a10' },
+  { id: 'home_kushal', name: "Kushal's Den", x: 550, z: -550, w: 16, d: 14, type: 'int', furn: 'home', color: '#a84f35', sign: null, brick: true },
+  { id: 'hotel', name: 'Royal Casino Hotel', x: 0, z: -550, w: 40, d: 30, type: 'int', furn: 'hotel', color: '#e8e0d0', sign: '#6a4a10' },
   { id: 'club', name: 'Club Neon', x: -100, z: -350, w: 30, d: 24, type: 'int', furn: 'club', color: '#2a2a35', sign: '#a0107a' },
-  { id: 'hall', name: 'Sangeet Event Hall', x: 100, z: -350, w: 40, d: 30, type: 'bld', color: '#d8c8e8', sign: '#4a1f7a' },
+  { id: 'hall', name: "Nagar Bhawan (President's Palace)", x: 100, z: -350, w: 40, d: 30, type: 'bld', color: '#d8c8e8', sign: '#4a1f7a' },
   { id: 'bar', name: 'Midnight Tongba Bar', x: 200, z: -550, w: 20, d: 16, type: 'int', furn: 'cafe', color: '#5a3a3a', sign: '#a05a10' },
-  { id: 'cargo', name: 'Trishul Cargo Warehouse', x: 550, z: 100, w: 60, d: 40, type: 'int', furn: 'warehouse', color: '#9aa0a6', sign: '#a06010' },
+  { id: 'cargo', name: 'Trishul Cargo Docks', x: 550, z: 100, w: 60, d: 40, type: 'int', furn: 'warehouse', color: '#9aa0a6', sign: '#a06010' },
   { id: 'factory', name: 'Old Pashmina Factory', x: 350, z: 350, w: 50, d: 40, type: 'int', furn: 'warehouse', color: '#8a7f74', sign: '#555555' },
-  { id: 'workshop', name: 'Shrestha Auto Workshop', x: 350, z: -100, w: 28, d: 20, type: 'int', furn: 'workshop', color: '#b8b0a0', sign: '#1f1f6a' },
+  { id: 'workshop', name: 'Chop Shop Garage', x: 350, z: -100, w: 28, d: 20, type: 'int', furn: 'workshop', color: '#b8b0a0', sign: '#1f1f6a' },
   { id: 'village', name: 'Gaunbesi Village', x: -550, z: 520, w: 80, d: 60, type: 'open' },
   { id: 'bridge', name: 'Kaligandaki Bridge', x: -50, z: 560, w: 30, d: 40, type: 'open' },
   { id: 'farm', name: 'Basnet Farm', x: -350, z: 400, w: 24, d: 18, type: 'int', furn: 'barn', color: '#a0703a', sign: null, brick: true },
-  { id: 'cabin', name: 'Hilltop Cabin', x: 170, z: 1000, w: 14, d: 12, type: 'int', furn: 'home', color: '#8a6a4a', sign: null, mountain: true },
-  { id: 'viewpoint', name: 'Deurali Danda Viewpoint', x: 60, z: 1230, w: 30, d: 30, type: 'open', mountain: true },
+  { id: 'cabin', name: "Seth's Hill Villa", x: 170, z: 1000, w: 14, d: 12, type: 'int', furn: 'home', color: '#8a6a4a', sign: null, mountain: true },
+  { id: 'viewpoint', name: 'Mahanagar Danda Viewpoint', x: 60, z: 1230, w: 30, d: 30, type: 'open', mountain: true },
 ];
-export const POI = Object.fromEntries(POIS.map(p => [p.id, p]));
+export const POI = Object.fromEntries([...POIS, ...OUTER_POIS].map(p => [p.id, p]));
 
 // Mountain road polyline (from the ring road south into the hills)
 export const MOUNTAIN_ROAD = (() => { const pts = []; for (let i = 0; i <= 24; i++) { const t = i / 24; pts.push([50 + 110 * Math.sin(t * 7.5) * t, 780 + t * 470]); } return pts; })();
 export const RIVER_Z = 560;
 
+// Height of the terrain *as drawn*: the same triangles the meshes use (city 2.6 km grid,
+// outer 50 m grid). Walking on the raw formula put feet up to 1.5 m inside steep slopes.
+const _hc = new Map();
+function hv(x, z) { const k = x * 100003 + z; let v = _hc.get(k); if (v === undefined) { v = height(x, z); if (_hc.size > 200000) _hc.clear(); _hc.set(k, v); } return v; }
+export function surfaceHeight(x, z) {
+  const ax = Math.abs(x), az = Math.abs(z);
+  if (ax < 860 && az < 860) return 0; // flat valley floor
+  const core = ax < 1299 && az < 1299, size = core ? 2600 : 15600, step = size / (core ? 220 : 312), half = size / 2;
+  if (ax >= half || az >= half) return height(x, z);
+  const fx = (x + half) / step, fz = (z + half) / step, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+  const x0 = -half + ix * step, z0 = -half + iz * step, x1 = x0 + step, z1 = z0 + step;
+  const ha = hv(x0, z0), hb = hv(x0, z1), hd = hv(x1, z0);
+  if (u + v <= 1) return ha + (hd - ha) * u + (hb - ha) * v;
+  const hc = hv(x1, z1); return hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
+}
 export function height(x, z) {
   const d = Math.max(Math.abs(x), Math.abs(z));
   if (d < 860) return 0;
+  // the valley floor is flat (Greater Mahanagar); big mountains ring the valley beyond 5 km
+  let far = d > 5000 ? smooth(5000, 7300, d) * (140 + fbm(x / 700 + 3, z / 700 + 9, 4) * 650) : 0;
+  // Mahanagar Danda: the hill south of the city with the mountain road
+  const hill = smooth(760, 560, Math.abs(x)) * smooth(800, 900, z) * smooth(1450, 1320, z);
+  if (hill <= 0) return far;
   const ramp = smooth(860, 1150, d);
   let h = ramp * (25 + fbm(x / 260 + 7, z / 260 + 3, 5) * 210);
   // carve a gentle corridor for the mountain road and its POIs
@@ -83,13 +104,13 @@ export function height(x, z) {
     const k = smooth(14, 60, best);
     h = base + (h - base) * k;
   }
-  return h;
+  return Math.max(far, h * hill);
 }
 function roadHeightAlong(z) { const t = clamp((z - 780) / 470, 0, 1); return smooth(0, 1, t) * 95; }
 
 // ---------------------------------------------------------------------------
 // Geometry accumulator (non-indexed, vertex-coloured) to keep draw calls low.
-class Geo {
+export class Geo {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; }
   push(px, py, pz, nx, ny, nz, u, v, col) { this.p.push(px, py, pz); this.n.push(nx, ny, nz); this.u.push(u, v); this.c.push(col.r, col.g, col.b); }
   quad(a, b, c, d, n, uv, col) { // a b c d counter-clockwise seen from normal side
@@ -142,7 +163,7 @@ export class World {
     this.doors = []; this.interiors = []; this.lamps = []; this.reserved = [];
     this.roads = []; this.nodes = []; this.edges = []; this.collectibles = []; this.photoSpots = []; this.parking = [];
     this.group = new THREE.Group();
-    this.height = height;
+    this.height = surfaceHeight; // matches the drawn terrain triangles, so feet never sink into a slope
   }
 
   build(scene) {
@@ -157,6 +178,10 @@ export class World {
       mark: new THREE.MeshBasicMaterial({ vertexColors: true }),
     };
     this.buildTerrain(); this.buildRoads(); this.buildRiver();
+    this.outer = new Outer(this); this.outer.extendGraph();
+    const gt = this.terrain.material.map;
+    this.mats.glass = new THREE.MeshStandardMaterial({ map: wa.map, emissiveMap: wa.emissive, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, vertexColors: true, roughness: 0.25, metalness: 0.85, envMapIntensity: 1.4 });
+    this.outer.buildStatic(this.group, { ...this.mats, groundTex: gt }, Geo, height);
     for (const p of POIS) this.buildPOI(p);
     this.buildLanes(); this.buildBlocks(); this.buildTrees(); this.buildLamps(); this.buildFlags(); this.placeCollectibles();
     this.finish();
@@ -681,14 +706,14 @@ export class World {
   }
 
   placeCollectibles() {
-    // 20 hidden "old Deurali coins" across regions + 8 photo spots
+    // 20 hidden "old Mahanagar coins" across regions + 8 photo spots
     const r = rng(this.seed + 99);
     while (this.collectibles.length < 20) {
       const x = (r() - 0.5) * 1500, z = (r() - 0.5) * 1500;
       if (this.onRoad(x, z, 1) || this.query(x, z, 2).size || this.isReserved(x - 2, z - 2, x + 2, z + 2)) continue;
       this.collectibles.push({ id: 'coin' + this.collectibles.length, x, z });
     }
-    this.photoSpots.push({ x: POI.temple.x, z: POI.temple.z + 30, name: 'Bhairab temple' }, { x: POI.square.x, z: POI.square.z + 25, name: 'Ratna Square statue' }, { x: POI.bridge.x, z: POI.bridge.z - 25, name: 'Kaligandaki river' },
+    this.photoSpots.push({ x: POI.temple.x, z: POI.temple.z + 30, name: 'Bhairab temple' }, { x: POI.square.x, z: POI.square.z + 25, name: 'Durbar Chowk statue' }, { x: POI.bridge.x, z: POI.bridge.z - 25, name: 'Kaligandaki river' },
       { x: POI.market.x, z: POI.market.z + 30, name: 'Asan Tole market' }, { x: POI.village.x, z: POI.village.z, name: 'Gaunbesi rooftops' }, { x: POI.hotel.x, z: POI.hotel.z + 22, name: 'Himshikhar at night' }, { x: POI.cabin.x - 15, z: POI.cabin.z, name: 'Forest cabin' });
   }
 
@@ -699,6 +724,7 @@ export class World {
 
   // night lighting for windows/lamps
   setNight(k) {
+    if (this.mats.glass) this.mats.glass.emissiveIntensity = k * 0.9;
     this.mats.wall.emissiveIntensity = k * 0.9; this.mats.brick.emissiveIntensity = k * 0.9;
     this.lampMat.color.setRGB(0.35 + k * 0.65, 0.33 + k * 0.55, 0.3 + k * 0.3);
   }
