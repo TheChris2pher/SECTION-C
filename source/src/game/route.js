@@ -79,6 +79,8 @@ export const Route = {
     this.ribbon.geometry.setDrawRange(0, q * 6); P.needsUpdate = true; U.needsUpdate = true;
   },
   update(dt) {
+    if (G.cinematic) { this.ribbon.visible = false; for (const b of this.beams) b.visible = false; return; } // trailer / photo mode
+    this.ribbon.visible = true;
     if (!this.ribbon) return;
     const me = local(); if (!me || !G.running) { this.ribbon.visible = false; this.beams.forEach(b => b.visible = false); return; }
     this.timer -= dt;

@@ -56,7 +56,7 @@ export const CHAPTERS = ['', 'Galli No. 7', 'Turf War', 'Highway ka Raja', 'Bank
 const OLD = [
   // ───────────── CHAPTER 1 — GALLI NO. 7 ─────────────
   m('m01', 1, 'Chaar Bhai', 'teashop', 'The four friends stand up to the Bhairav Gang.', [
-    Sx({ time: 17 * 60, weather: 'clear' }, 'K|Same galli, same chiya, same problem.', 'N|Bhairav Gang again? They took Hari Kaka\'s whole week of earnings yesterday.', 'U|And they broke my phone repair stall. I am still angry. Also hungry.', 'A|I got kicked off the force for not taking their money. Now they own the police too.', 'didi|Babu haru… they are coming. Go home, please.', 'K|No, Didi. Today we stay.'),
+    Sx({ time: 17 * 60, weather: 'clear' }, 'K|Same galli, same chiya, same problem.', 'N|Bhairav Gang again? They took Hari Kaka\'s whole week of earnings yesterday.', 'U|And they broke my phone repair stall. I am still angry. Also hungry.', 'A|I have run from their patrols my whole life. Now Bhairav owns the police too.', 'didi|Babu haru… they are coming. Go home, please.', 'K|No, Didi. Today we stay.'),
     F('teashop', 'street', 3, { text: 'Beat up the Bhairav collectors', label: 'Bhairav collectors', weapon: 'fists', radius: 7 }),
     S('didi|Hey Bhagwan… you actually did it.', 'N|They ran like goats, dai!', 'A|They will come back. With more people.', 'K|Then we need more people too. And money. And something better than our fists.', 'U|So we are a gang now? We need a name.', 'N|Chaar Bhai. Four brothers. Simple.', 'K|Chaar Bhai it is.'),
   ], { money: 300 }),
@@ -192,7 +192,7 @@ const OLD = [
   m('m17', 2, 'Paisa Dhune', 'home_krish', 'Launder the money so the police can\'t follow it.', [
     SPLIT({
       krish: [AMB('dhaba', 'baagh', 2, { text: 'Drive the cash to the Highway Dhaba' }), T(nSmug, 'dhaba', ['smug|Clean money for dirty money, ten percent.', 'K|Five.', 'smug|…Seven. Final.'])],
-      aalok: [T(nDhakal, 'police', ['dhakal|Aalok Shah. The honest constable. Now a gangster.', 'A|You were always one, SP sahib. I just caught up.', 'dhakal|Envelope on my desk every month and I see nothing.'])],
+      aalok: [T(nDhakal, 'police', ['dhakal|Aalok Shah. The kid who used to run from my patrols. Now a gangster.', 'A|You were always one, SP sahib. I just stopped running.', 'dhakal|Envelope on my desk every month and I see nothing.'])],
       kushal: [HOLD('bank', 'Hack the bank records', 8, { prop: 'laptop' })],
       niraj: [T(nHari, 'mall', ['hari|A shop in the mall, in my name? For Chaar Bhai, anything.', 'N|Clean business, Kaka. Momo shop.'])],
     }),

@@ -44,7 +44,7 @@ const V = () => new THREE.Vector3();
 const tmp = V(), tmp2 = V();
 const eye = (p, h = 1.5) => new THREE.Vector3(p.x, p.y + h, p.z);
 function los(from, to) { const d = tmp.copy(to).sub(from), L = d.length(); if (L < 0.5) return true; d.divideScalar(L); return G.world.raycast(from, d, L) >= L - 0.6; }
-const humans = () => Object.values(G.actors).filter(a => a.control !== 'ai');
+const humans = () => Object.values(G.actors).filter(a => a.control !== 'ai' || (G.allAI && a.id === G.localId)); // G.allAI: trailer hook
 const alive = (a) => a && !(a.downT > 0) && !a.dead;
 
 // ray vs vertical capsule (feet at p, height h, radius r): distance along ray or Infinity

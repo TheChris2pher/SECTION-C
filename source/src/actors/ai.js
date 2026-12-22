@@ -37,6 +37,7 @@ export const AI = {
   diff() { return DIFF[G.settings.aiDifficulty] || DIFF.normal; },
   update(dt, a) {
     const D = this.diff(), H = humans();
+    if (!H.length && G.allAI && G.actors[G.localId]) H.push(G.actors[G.localId]); // trailer hook: AI plays everyone, around the local character
     if (a.downT > 0) { if (a.vehicle) G.vehicleExit(a, true); a.speed = 0; return; }
     if (!H.length) return a.move(dt, 0, 0);
     a.inFight = Combat.aiFight(dt, a);
@@ -47,6 +48,7 @@ export const AI = {
     // pick leader: nearest human
     let leader = H[0], best = 1e9; for (const h of H) { const d = h.pos.distanceTo(a.pos); if (d < best) { best = d; leader = h; } }
     a.leader = leader.id;
+    if (leader === a) { if (a.task) return this.doTask(dt, a, D, null); if (!a.inFight && !a.activity) a.move(dt, 0, 0); return; }
 
     if (a.task) return this.doTask(dt, a, D, leader);
 

@@ -187,7 +187,7 @@ G.vehicleExit = (a) => {
 const seatEmpty = (v) => v.seats.every(s => s == null);
 G.events.on('enterNearestVehicle', (a) => { const v = nearestVehicle(a); if (!v || v.pos.distanceTo(a.pos) > v.def.len / 2 + 2.5 || v.freeSeat(0) < 0) return; if (G.isHost) G.vehicleEnter(a, v, v.freeSeat(0)); else G.net.send({ t: 'enterVeh', id: v.id }); });
 // Krish's playful slap (comedy, nobody gets hurt). Only Krish can do it; the host decides.
-const SLAP_LINES = { aalok: ['Oi! Krish! I am a police officer!', 'Do that again and I will arrest you.', 'Haha… ow. Okay, I deserved that.'], kushal: ['Aaiya! My glasses!', 'Scientifically, that was unnecessary.', 'Krish dai! Ke gareko?!'], niraj: ['Oi dai! Hahaha, feri?', 'Ow! Okay okay, momo is on me.', 'Revenge will be served cold, dai.'] };
+const SLAP_LINES = { aalok: ['Oi! Krish! Hands to yourself!', 'Do that again and you walk home.', 'Haha… ow. Okay, I deserved that.'], kushal: ['Aaiya! My glasses!', 'Scientifically, that was unnecessary.', 'Krish dai! Ke gareko?!'], niraj: ['Oi dai! Hahaha, feri?', 'Ow! Okay okay, momo is on me.', 'Revenge will be served cold, dai.'] };
 G.doSlap = (fromId) => {
   const a = G.actors[fromId]; if (!a || a.id !== 'krish' || a.vehicle || a.slapT > 0) return;
   let tgt = null, bd = 2.0; for (const o of Object.values(G.actors)) { if (o === a || o.vehicle) continue; const d = o.pos.distanceTo(a.pos); if (d < bd) { bd = d; tgt = o; } }
@@ -266,11 +266,8 @@ const STATION = {
   bed: (a) => { if (!G.isHost) return G.events.emit('toast', 'Only the host can skip time.'); if (G.missions.active) return G.events.emit('toast', 'Finish your mission first.'); G.events.emit('fade', 1.6); setTimeout(() => { const t = G.sky.time; G.sky.setTime(t < 7 * 60 || t > 19 * 60 ? 7 * 60 : 20 * 60); saveAll('rested'); }, 800); },
   wardrobe: (a) => UI.open('wardrobe'),
   laptop: () => UI.open('journal'),
-  caseboard: () => UI.open('caseboard'),
-  desk: () => UI.open('caseboard'),
-  analysis: () => G.events.emit('toast', 'No evidence queued for analysis.'),
-  microscope: () => G.events.emit('toast', 'Kushal: "Do not touch my microscope."'),
-  terminal: () => UI.open('caseboard'),
+  empire: () => UI.open('empire'),
+  files: () => G.events.emit('toast', 'Police records… the Chaar Bhai file is getting thick. Better not hang around.'),
   counter: (a, p) => {
     if (G.profile.money < 30) return G.events.emit('toast', 'Not enough money');
     const seats = freeSeats(p.seats || [], a.pos, 30);
@@ -343,7 +340,6 @@ function setupNetHandlers() {
     n.on('enemySay', (d) => G.events.emit('enemySay', d.name, d.text));
     n.on('dlg', (d) => { if (d.line) Dialogue.show(d.line); else { G.dialogueActive = false; Cam.cine = null; G.events.emit('dialogue', null); } });
     n.on('toast', (d) => UI.toast(d.text));
-    n.on('evidence', (d) => { if (!G.campaign.evidence.includes(d.ev)) G.campaign.evidence.push(d.ev); G.events.emit('evidence', d.ev, d.by); });
     n.on('mstart', (d) => { const m = (G.missions && [...(G.missions.available?.() || [])].find(x => x.id === d.id)); G.events.emit('missionStart', m || { title: 'Mission', ch: '' }); });
     n.on('mdone', (d) => { if (d.unlock) for (const w of [].concat(d.unlock)) Combat.give(w); Object.assign(G.campaign, d.campaign); G.events.emit('missionComplete', { title: 'Mission complete', id: d.id }, { xp: d.xp, money: d.money }); saveAll(); });
     n.on('reward', (d) => { G.missions.applyReward(d.r); saveAll(); });
@@ -422,9 +418,9 @@ function update(dt) {
   const me = local();
   if (sim) {
     // local player
-    Player.update(dt, me);
+    if (!G.allAI) Player.update(dt, me);
     for (const a of Object.values(G.actors)) {
-      if (a === me) continue;
+      if (a === me && !G.allAI) continue; // G.allAI: AI plays every character (trailer hook)
       if (a.control === 'ai' && G.isHost) AI.update(dt, a);
       else if (a.control === 'remote' && a.netT) interpActor(a, dt);
     }
@@ -443,7 +439,9 @@ function update(dt) {
   }
   for (const a of Object.values(G.actors)) a.syncModel(dt);
   Combat.update(sim ? dt : 0); if (sim) Banter.update(dt);
-  if (G.mapCam) { // 3D map view (from the map screen)
+  if (G.cineCam) { // free camera for trailers / photo mode: { pos: [x,y,z], look: [x,y,z], fov }
+    const c = G.cineCam, cam = G.camera; cam.position.set(...c.pos); cam.lookAt(...c.look); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
+  } else if (G.mapCam) { // 3D map view (from the map screen)
     const m = G.mapCam, cam = G.camera, gy = G.world.height(m.tx, m.tz);
     cam.position.set(m.tx + Math.sin(m.yaw) * Math.cos(m.pitch) * m.dist, gy + (m.ty || 0) + Math.sin(m.pitch) * m.dist, m.tz + Math.cos(m.yaw) * Math.cos(m.pitch) * m.dist);
     cam.lookAt(m.tx, gy + (m.ty || 0), m.tz);

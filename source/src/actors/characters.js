@@ -16,16 +16,16 @@ export const CHARACTERS = [
   },
   {
     id: 'aalok', vehicle: { type: 'suv', color: '#3a3f2a', name: "Aalok's old jeep" }, aiWeapon: 'shotgun', name: 'Aalok Shah', short: 'Aalok', role: 'The Insider', color: '#3a7ad8', home: 'home_aalok',
-    personality: 'Street-smart, careful, knows how the police think, loyal to the bone.',
-    bio: 'A young constable thrown off the force for refusing to take a bribe. He knows every patrol route, every crooked officer and every back door in Mahanagar — and now he uses all of it for the crew.',
+    personality: 'Street-smart, careful, has spent his whole life outrunning the police, loyal to the bone.',
+    bio: 'A Galli No. 7 hustler who grew up dodging patrols and paying off crooked constables for the Bhairav boys. He knows every patrol route, every officer on the take and every back door in Mahanagar — and now he uses all of it for the crew.',
     gameplay: 'Insider: police lose track of the crew faster, best talker, steals cars.',
     abilities: [
-      { lvl: 1, name: 'Old Badge', desc: 'Knows the police radio: the wanted level drops sooner.' },
+      { lvl: 1, name: 'Police Scanner', desc: 'Listens in on a stolen police radio: the wanted level drops sooner.' },
       { lvl: 3, name: 'Smooth Talker', desc: 'Better prices at shops and dealers.' },
       { lvl: 5, name: 'Pursuit Driver', desc: 'Better handling in chases.' },
     ],
     look: { model: 'aalok', meters: 1.75, skin: '#8d5a3b', shirt: '#d8d8d0', pants: '#2a3040', shoes: '#2a1a10', hair: '#151210', hairStyle: 'short', build: 1.0, muscle: 0.5, fat: 0.25, coat: 'leather', coatColor: '#5a3a24', stubble: true },
-    barks: ['Patrol comes past here every ten minutes. Move.', 'I used to arrest guys like us. Funny world.', 'Stay off the main road when it is hot.', 'Trust me, the police are slower than they look.', 'Keep your head down, bhai.'],
+    barks: ['Patrol comes past here every ten minutes. Move.', 'I paid off half the cops in this city. The other half are slow.', 'Stay off the main road when it is hot.', 'Trust me, the police are slower than they look.', 'Keep your head down, bhai.'],
     idle: 'hips',
   },
   {

@@ -416,16 +416,9 @@ export class World {
         for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const x = x0 + 5 + i * 9, z = z0 + 5 + j * 9; solid(x, z, 3, 1.5, 0.8, wood); det.box(x, gy + 1.2, z - 0.3, 0.8, 0.5, 0.05, dark); }
         solid(x0 + W - 3, z0 + D / 2, 4, D * 0.8, 0.15, C('#8b0000'), false);
         for (let k = 0; k < 6; k++) det.box(x0 + W - 1, gy + 1.5, z0 + 3 + k * 1.2, 0.08, 3, 0.08, metal);
-        solid(x0 + 3, z0 + D - 2, 6, 1.2, 2.2, C('#5a6a7a')); // evidence lockers
-        station('caseboard', x0 + 14, z0 + D - 1.2, 'Case Board'); station('desk', x0 + 5, z0 + 5, 'Case files');
+        solid(x0 + 3, z0 + D - 2, 6, 1.2, 2.2, C('#5a6a7a')); // lockers
+        station('files', x0 + 5, z0 + 5, 'Police records');
         det.box(x0 + 14, gy + 1.8, z0 + D - 0.4, 5, 2.4, 0.1, C('#8a6a4a'));
-        break;
-      case 'lab':
-        for (let i = 0; i < 3; i++) solid(x0 + 5 + i * 10, p.z, 6, 1.6, 0.95, white);
-        for (let i = 0; i < 3; i++) { det.box(x0 + 5 + i * 10, gy + 1.3, p.z, 0.6, 0.5, 0.4, metal); }
-        solid(x0 + W - 1, p.z, 1.2, D * 0.7, 2.2, C('#c8d0d8'));
-        solid(x0 + 2, z0 + 1, 3, 1, 1.0, dark); det.box(x0 + 2, gy + 1.5, z0 + 1, 1.2, 0.7, 0.05, C('#203a50'));
-        station('analysis', x0 + 5, p.z + 1.5, 'Analysis Station'); station('microscope', x0 + 15, p.z + 1.5, 'Comparison Microscope'); station('terminal', x0 + 2, z0 + 2, 'Database Terminal');
         break;
       case 'hospital':
         for (let i = 0; i < 4; i++) { solid(x0 + 4 + i * 8, z0 + 3, 2, 3.5, 0.7, white); det.box(x0 + 4 + i * 8, gy + 0.9, z0 + 1.6, 1.9, 0.4, 0.6, C('#cfe0f0')); }
@@ -437,6 +430,9 @@ export class World {
         solid(p.x, z0 + D - 1.2, 4, 1.4, 0.7, C('#8a4a3a')); // sofa
         solid(x0 + 1, z0 + D - 1, 1.5, 1.5, 1.8, wood); // cupboard
         station('bed', x0 + 2, z0 + 4.8, 'Sleep (skip time)'); station('wardrobe', x0 + 2.5, z0 + D - 1, 'Wardrobe'); station('laptop', x0 + W - 2, z0 + 2.2, 'Laptop');
+        det.box(p.x, gy + 1.7, z0 + D + 0.95, 3.2, 1.6, 0.06, C('#6a4a2c')); det.box(p.x, gy + 1.7, z0 + D + 0.91, 2.9, 1.35, 0.03, C('#c8b08a')); // empire board (map, photos, cash)
+        for (let k = 0; k < 6; k++) det.box(p.x - 1.1 + (k % 3) * 1.1, gy + 1.95 - Math.floor(k / 3) * 0.6, z0 + D + 0.88, 0.5, 0.38, 0.02, C(['#e8e2d0', '#d84a3a', '#e8e2d0', '#4a8a4a', '#e8e2d0', '#d8b84a'][k]));
+        station('empire', p.x, z0 + D - 0.6, 'Empire Board');
         break;
       case 'cafe':
         p.seats = [];

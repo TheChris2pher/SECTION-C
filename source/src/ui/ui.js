@@ -1,4 +1,4 @@
-// MAHANAGAR — all menus, HUD, map, journal, case board, lab, settings,
+// MAHANAGAR — all menus, HUD, map, journal, empire board, settings,
 // touch controls and gamepad menu navigation. Every button does something.
 import { tr } from '../game/story_ne.js';
 import { devOn, redeem } from '../game/dev.js';
@@ -20,7 +20,7 @@ import { OUTER_POIS, DISTRICTS, GL, HALF, districtAt } from '../world/outer.js';
 const ALLPOIS = [...POIS, ...OUTER_POIS];
 import { Interact } from '../game/interaction.js';
 import { Dialogue } from '../game/dialogue.js';
-import { EVIDENCE, MAIN, SIDE, CHAPTERS } from '../game/story.js';
+import { MAIN, SIDE, CHAPTERS } from '../game/story.js';
 import { Combat, WEAPONS, WEAPON_ORDER } from '../game/combat.js';
 import { Cam } from '../actors/actor.js';
 import { Route } from '../game/route.js';
@@ -31,7 +31,7 @@ const keyName = (c) => (c || '').replace(/^Key/, '').replace(/^Digit/, '').repla
 const startSession = (o) => G.startSession(o), endSession = (r) => G.endSession(r); // bound in main.js
 
 const ENDINGS = { raja: ['MAHANAGAR KO RAJA', 'Four boys from Galli No. 7 now run the whole city. Chaar Bhai — forever.'] };
-const TIPS = ['Tip: press V to switch between third-person and first-person.', 'Tip: AI teammates take over any character no human is playing.', 'Tip: Krish spots hidden evidence from further away.', 'Tip: the case board is in the Police HQ — or press C.', 'Tip: press Tab for your phone: call your car, regroup the team.', 'Tip: Nepal drives on the left. So does Mahanagar.'];
+const TIPS = ['Tip: press V to switch between third-person and first-person.', 'Tip: AI teammates take over any character no human is playing.', 'Tip: press C (or use the board at the hideout) for the Empire Board — turf, rivals, crew and cash.', 'Tip: the case board is in the Police HQ — or press C.', 'Tip: press Tab for your phone: call your car, regroup the team.', 'Tip: Nepal drives on the left. So does Mahanagar.'];
 
 export const UI = {
   stack: [], portraits: {}, hudT: 0, toastQ: [],
@@ -57,7 +57,6 @@ export const UI = {
     G.events.on('npcTalk', (n, lines) => this.localTalk('Passer-by', lines, n));
     G.events.on('chatter', (t) => this.bark(`Passer-by: "${t}"`, '#cfc8b8'));
     G.events.on('dialogue', (line) => this.subtitle(line));
-    G.events.on('evidence', (ev) => { const e = EVIDENCE[ev]; if (e) this.toast(`🗂 Evidence: ${e.name}`); });
     G.events.on('missionStart', (m) => this.toast(`Chapter ${m.ch} — ${m.title}`, true));
     G.events.on('missionComplete', (m, r) => { this.toast(`✔ ${m.title} — +${r.xp} XP, +Rs ${r.money}`, true); if (G.campaign.ending && (m.id === MAIN[MAIN.length - 1].id)) setTimeout(() => this.open('ending'), 2500); });
     G.events.on('missionFail', (t) => this.toast('✖ ' + t + ' Retrying…', true));
@@ -158,7 +157,7 @@ export const UI = {
   storyMode() {
     const c = G.saveData.campaigns[activeSlot()];
     const el = this.push(this.screen(`<h2>Story Mode</h2>
-      ${c ? `<p>${slotName(activeSlot())}: Chapter <b>${MAIN[Math.min(c.mission, MAIN.length - 1)].ch}</b> · ${c.completed.length}/${MAIN.length} main missions · ${c.side.length}/${SIDE.length} side cases${c.ending ? ` · Ending: <b>${ENDINGS[c.ending]?.[0]}</b>` : ''}</p>` : '<p class="dim">No story started yet.</p>'}
+      ${c ? `<p>${slotName(activeSlot())}: Chapter <b>${MAIN[Math.min(c.mission, MAIN.length - 1)].ch}</b> · ${c.completed.length}/${MAIN.length} main missions · ${c.side.length}/${SIDE.length} side joses${c.ending ? ` · Ending: <b>${ENDINGS[c.ending]?.[0]}</b>` : ''}</p>` : '<p class="dim">No story started yet.</p>'}
       <div class="menu">${c ? '<button data-a="continue" class="primary">Continue story (solo)</button>' : ''}<button data-a="new">${c ? 'Restart story' : 'Begin story'} (solo)</button>
       <button data-a="export">Export save file</button><label class="row"><button data-a="import">Import save file</button><input type="file" accept=".json" class="hidden" id="imp"></label>
       ${c ? '<button data-a="del">Delete private campaign</button>' : ''}<button data-a="back">Back</button></div>`));
@@ -286,7 +285,7 @@ export const UI = {
   },
   scr_pause() {
     const el = this.push(this.screen(`<h2 class="title" style="letter-spacing:0.25em">PAUSED</h2><div class="menu">
-      <button data-a="resume" class="primary">Resume</button><button data-a="map">Map</button><button data-a="journal">Journal</button><button data-a="gunshop">Weapons (at gun shop)</button>
+      <button data-a="resume" class="primary">Resume</button><button data-a="map">Map</button><button data-a="journal">Journal</button><button data-a="empire">Empire Board</button><button data-a="gunshop">Weapons (at gun shop)</button>
       <button data-a="inventory">Inventory</button><button data-a="characters">Characters</button><button data-a="phone">Phone</button><button data-a="settings">Settings</button>
       <button data-a="save">Save game</button>${G.missions?.canSkip?.() && G.isHost ? '<button data-a="skip">Skip mission (failed 3×)</button>' : ''}${G.missions?.active && G.isHost ? '<button data-a="abandon">Abandon mission</button>' : ''}${devOn() && G.isHost ? '<button data-a="dev">★ Mission Select</button>' : ''}<button data-a="quit">Quit to main menu</button></div>
       ${G.net ? '<p class="dim small">Multiplayer: the world keeps running while this menu is open.</p>' : ''}`));
@@ -299,7 +298,7 @@ export const UI = {
   scr_phone() {
     const el = this.push(this.screen(`<h2>📱 Phone</h2><div class="menu">
       <button data-a="garage" class="primary">🚗 My vehicles / garage (K)</button>
-      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button>
+      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button><button data-a="empire">Empire Board</button>
       <button data-a="cam">Camera: ${Cam.mode === 'third' ? 'Third-person' : 'First-person'}</button><button data-a="back">Close</button></div>`));
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
       if (b.dataset.v) { G.spawnOwnedVehicle(b.dataset.v); this.pop(); }
@@ -369,13 +368,13 @@ export const UI = {
   scr_ending() {
     const e = ENDINGS[G.campaign.ending] || ENDINGS.shadow;
     const el = this.push(this.screen(`<div class="dim small" style="letter-spacing:0.3em">ENDING</div><div class="title endbig">${e[0]}</div><p>${e[1]}</p>
-      <p class="dim small">${G.campaign.completed.length} missions · ${G.campaign.evidence.length} pieces of evidence · ${G.campaign.side.length} side cases. The other endings come from a different choice in "Last Choice". Keep exploring Mahanagar, or start a new game to see another ending.</p><button data-b class="primary">Continue free roam</button>`));
+      <p class="dim small">${G.campaign.completed.length} missions · Rs ${G.profile.money.toLocaleString()} in the stash · ${G.campaign.side.length} side jobs. The other endings come from a different choice in "Last Choice". Keep exploring Mahanagar, or start a new game to see another ending.</p><button data-b class="primary">Continue free roam</button>`));
     $('[data-b]', el).onclick = () => this.pop();
   },
   scr_journal() {
     const c = G.campaign, v = G.isHost ? G.missions.view() : (G.remoteMission || {});
     let tab = 'current';
-    const el = this.push(this.screen(`<h2>Journal</h2><div class="tabs"><button data-t="current" class="on">Current</button><button data-t="story">Story so far</button><button data-t="side">Side cases</button><button data-t="log">Dialogue log</button></div><div id="jb"></div><button data-b style="margin-top:1em">Back</button>`));
+    const el = this.push(this.screen(`<h2>Journal</h2><div class="tabs"><button data-t="current" class="on">Current</button><button data-t="story">Story so far</button><button data-t="side">Side jobs</button><button data-t="log">Dialogue log</button></div><div id="jb"></div><button data-b style="margin-top:1em">Back</button>`));
     const render = () => {
       el.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
       const jb = $('#jb', el);
@@ -387,34 +386,25 @@ export const UI = {
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) { tab = b.dataset.t; render(); } if (b.dataset.b != null) this.pop(); });
     render();
   },
-  scr_caseboard({ s, cb } = {}) {
-    const board = !!s; const pick = new Set();
-    const ids = board ? s.opts : G.campaign.evidence;
-    const r = rng(7);
-    const lvlA = G.profile.chars.aalok.level, me = G.localId;
-    const wrongHint = board && me === 'aalok' && lvlA >= 3 ? s.opts.find(o => !s.ans.includes(o)) : null;
-    const el = this.push(this.screen(`<h2>${board ? '🧩 ' + esc(s.q) : 'Case Board'}</h2>${board ? `<p class="dim small">Select ${s.ans.length} cards, then press Submit.</p>` : `<p class="dim small">${ids.length} pieces of evidence collected.</p>`}
-      <div class="board"><div class="grid ev">${ids.map(id => { const e = EVIDENCE[id] || { name: id, type: '', desc: '' }; return `<div class="evc ${wrongHint === id ? 'wrong' : ''}" data-e="${id}" style="--r:${(r() - 0.5) * 4}deg"><div class="ty">${esc(e.type)}</div><b>${esc(e.name)}</b><div class="small">${esc(e.desc)}</div></div>`; }).join('') || '<p style="color:#eee">No evidence yet.</p>'}</div></div>
-      <div class="row" style="margin-top:1em">${board ? '<button data-sub class="primary">Submit</button><button data-hint>Hint</button>' : ''}<button data-b>${board ? 'Later' : 'Back'}</button><span id="cbmsg" class="dim"></span></div>`), board ? () => { this.pop(); cb && cb(false); } : null);
-    el.addEventListener('click', (e) => {
-      const c = e.target.closest('.evc'); if (c && board) { const id = c.dataset.e; pick.has(id) ? pick.delete(id) : (pick.size < s.ans.length && pick.add(id)); c.classList.toggle('sel', pick.has(id)); Audio.ui(); }
-      if (e.target.closest('[data-hint]')) $('#cbmsg', el).textContent = s.hint || 'Think about when and where.';
-      if (e.target.closest('[data-sub]')) { const ok = s.ans.every(a => pick.has(a)) && pick.size === s.ans.length; if (ok) { Audio.success(); this.pop(); this.toast('Connection made!'); cb && cb(true); } else { Audio.fail(); $('#cbmsg', el).textContent = 'That does not connect. Try again.'; } }
-      if (e.target.closest('[data-b]')) { this.pop(); if (board) cb && cb(false); }
-    });
-  },
-  scr_lab({ s, cb }) {
-    const fewer = G.localId === 'kushal';
-    const el = this.push(this.screen(`<div class="lab"><h2>🔬 Forensic analysis — ${esc(EVIDENCE[s.item]?.name || '')}</h2><p class="dim">${esc(s.q || 'Find the sample that matches the reference.')}</p>
-      <div class="small">Reference sample</div><canvas id="ref" width="420" height="60"></canvas><div class="small" style="margin-top:0.8em">Candidates — click the exact match</div><div id="cands" class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div><p id="lmsg" class="dim"></p><button data-b>Stop analysis</button></div>`), () => { this.pop(); cb(false); });
-    const draw = (cv, seq) => { const g = cv.getContext('2d'); g.fillStyle = '#0a1418'; g.fillRect(0, 0, cv.width, cv.height); const w = cv.width / seq.length; seq.forEach((v, i) => { g.fillStyle = `hsl(${180 + v * 30},70%,${35 + v * 8}%)`; g.fillRect(i * w + 1, cv.height * (1 - (0.25 + v * 0.15)), w - 2, cv.height * (0.25 + v * 0.15)); }); };
-    const round = () => {
-      const ref = Array.from({ length: 18 }, () => Math.floor(Math.random() * 5)); draw($('#ref', el), ref);
-      const n = fewer ? 3 : 4, ci = Math.floor(Math.random() * n), box = $('#cands', el); box.innerHTML = '';
-      for (let i = 0; i < n; i++) { const seq = ref.slice(); if (i !== ci) { const k = 1 + Math.floor(Math.random() * 2); for (let j = 0; j < k; j++) { const p = Math.floor(Math.random() * seq.length); seq[p] = (seq[p] + 1 + Math.floor(Math.random() * 3)) % 5; } }
-        const cv = h('<canvas width="200" height="50"></canvas>'); draw(cv, seq); cv.onclick = () => { if (i === ci) { Audio.success(); $('#lmsg', el).textContent = 'Match confirmed.'; setTimeout(() => { this.pop(); this.toast('Analysis complete'); cb(true); }, 500); } else { Audio.fail(); $('#lmsg', el).textContent = 'Mismatch. Recalibrating with a new sample set…'; setTimeout(round, 700); } }; box.appendChild(cv); }
-    };
-    round(); $('[data-b]', el).onclick = () => { this.pop(); cb(false); };
+  // 👑 Empire Board: how far the Chaar Bhai have come — from one galli to the whole city
+  scr_empire() {
+    const c = G.campaign, done = (ch) => { let last = -1; MAIN.forEach((m, i) => { if (m.ch === ch) last = i; }); return last >= 0 && c.mission > last; };
+    const chDone = CHAPTERS.slice(1).filter((_, i) => done(i + 1)).length;
+    const RANKS = ['Galli ka Keta', 'Galli ko Gang', 'Turf Boss', 'Highway ka Raja', 'Heist Crew', 'Seth ka Dushman', 'Kalo Pani ko Malik', 'Tal Nagar ko Don', 'Hawai Adda Kingpin', 'Sahar ko Chhaya', 'Mahanagar ko Raja'];
+    const RIVALS = [['Bhairav Gang', 1, 'Galli No. 7 bullies'], ['Kaalo Baagh', 2, 'Turf war over the old town'], ['Highway smugglers', 3, 'The ring road and the dhaba route'], ["Seth Jagat's Syndicate", 5, 'Banks, casinos and politicians'], ['The President & City Guard', 10, 'The last man above the Chaar Bhai']];
+    const cars = (G.garage?.() || []).length, guns = (() => { try { return Combat.owned().filter(w => w !== 'fists').length; } catch { return 0; } })();
+    const cur = MAIN[Math.min(c.mission, MAIN.length - 1)];
+    const chip = (t, on, now) => `<span style="display:inline-block;margin:3px;padding:4px 9px;border-radius:12px;font-size:0.85em;background:${on ? '#7a2a1a' : now ? '#4a3a1a' : '#2a2a2e'};color:${on ? '#ffd8a0' : now ? '#ffd36b' : '#888'};border:1px solid ${on ? '#c0502a' : now ? '#a08030' : '#3a3a40'}">${on ? '👑 ' : now ? '⚔ ' : '🔒 '}${esc(t)}</span>`;
+    const el = this.push(this.screen(`<h2 style="margin-bottom:0.2em">👑 Chaar Bhai Empire</h2>
+      <p class="dim" style="margin-top:0">Rank: <b style="color:#ffd36b">${RANKS[Math.min(chDone, RANKS.length - 1)]}</b> · Chapter ${cur.ch}: ${esc(CHAPTERS[cur.ch] || '')}</p>
+      <div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0.6em 0">
+        ${[['💰 Stash', 'Rs ' + G.profile.money.toLocaleString()], ['🎯 Jobs done', `${c.completed.length}/${MAIN.length}`], ['🤝 Side jobs', `${c.side.length}/${SIDE.length}`], ['🚗 Garage · 🔫 Guns', `${cars} · ${guns}`]].map(([k, v]) => `<div class="card" style="padding:0.6em"><div class="small dim">${k}</div><b style="font-size:1.15em">${v}</b></div>`).join('')}
+      </div>
+      <h3 style="margin:0.6em 0 0.2em">Turf</h3><div>${CHAPTERS.slice(1).map((t, i) => chip(t, done(i + 1), cur.ch === i + 1)).join('')}</div>
+      <h3 style="margin:0.8em 0 0.2em">Rivals</h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px">${RIVALS.map(([n, ch, d]) => { const k = done(ch); return `<div class="card" style="padding:0.6em;${k ? 'opacity:0.65' : ''}"><b>${k ? '<s>' + esc(n) + '</s> ✖' : esc(n)}</b><div class="small dim">${esc(d)}</div><div class="small" style="color:${k ? '#7ad07a' : '#e07a5a'}">${k ? 'Finished — their turf is ours' : 'Still standing'}</div></div>`; }).join('')}</div>
+      <h3 style="margin:0.8em 0 0.2em">Crew</h3><div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">${CHARACTERS.map(ch => { const p = G.profile.chars[ch.id]; return `<div class="card" style="padding:0.6em;border-left:4px solid ${ch.color}"><b>${esc(ch.short)}</b> <span class="small dim">Lv ${p.level}</span><div class="small dim">${esc(ch.role)}</div></div>`; }).join('')}</div>
+      <div class="row" style="margin-top:1em"><button data-b class="primary">Back</button></div>`));
+    el.addEventListener('click', (e) => { if (e.target.closest('[data-b]')) this.pop(); });
   },
   scr_choice({ s, cb }) {
     const el = this.push(this.screen(`<h2>${esc(s.q)}</h2><div class="menu">${s.opts.map((o, i) => `<button data-i="${i}">${esc(o.t)}</button>`).join('')}</div>`), false);
@@ -581,7 +571,7 @@ export const UI = {
         <h3 style="margin-top:1em">Keyboard — click an action, then press a key</h3><div class="set">${Object.keys(DEFAULT_BINDS).map(a => `<span>${a}</span><button data-bind="${a}">${keyName(s.binds[a])}</button>`).join('')}</div>
         <h3 style="margin-top:1em">Controller</h3><p class="small dim">Left stick: move / steer · Right stick: look · A: jump · X: interact / enter car · Y: camera · B: crouch / back · RT/LT: accelerate / brake · L3: sprint · Start: pause · Back: map · D-pad & A: menus</p>
         <h3>Touch</h3><p class="small dim">Left side: joystick · Right side: drag to look · Buttons: Jump, Run, Use, Crouch, Cam, Phone, Menu</p>`;
-      if (tab === 'gameplay') sb.innerHTML = `<div class="set">${sel('lang', 'Language / Bhasha', [['en', 'English'], ['ne', 'Nepali (romanized)']])}${sel('aimAssist', 'Aim assist', [['auto', 'Auto (controller & touch)'], ['on', 'Always'], ['off', 'Off']])}${sel('cameraMode', 'Camera', [['third', 'Third-person'], ['first', 'First-person']])}${sl('camDist', 'Camera distance', 2.5, 12, 0.5)}${tg('gpsRoute', 'GPS route arrows on the road')}${tg('clueMarkers', 'Show hidden clues on the map (easier searching)')}${sel('aiDifficulty', 'AI teammate difficulty', [['casual', 'Casual — slower, more help from you'], ['normal', 'Normal'], ['advanced', 'Advanced — fast and sharp']])}<span>Player name</span><input data-k="playerName" value="${esc(s.playerName)}" maxlength="20"><span>Redeem code</span><span class="row"><input id="rcode" maxlength="40" autocomplete="off" style="flex:1"><button data-rc>OK</button></span></div>${devOn() ? '<p class="small" style="color:#ffd36b">★ Mission select is unlocked on this device (main menu and pause menu).</p>' : ''}`;
+      if (tab === 'gameplay') sb.innerHTML = `<div class="set">${sel('lang', 'Language / Bhasha', [['en', 'English'], ['ne', 'Nepali (romanized)']])}${sel('aimAssist', 'Aim assist', [['auto', 'Auto (controller & touch)'], ['on', 'Always'], ['off', 'Off']])}${sel('cameraMode', 'Camera', [['third', 'Third-person'], ['first', 'First-person']])}${sl('camDist', 'Camera distance', 2.5, 12, 0.5)}${tg('gpsRoute', 'GPS route arrows on the road')}${sel('aiDifficulty', 'AI teammate difficulty', [['casual', 'Casual — slower, more help from you'], ['normal', 'Normal'], ['advanced', 'Advanced — fast and sharp']])}<span>Player name</span><input data-k="playerName" value="${esc(s.playerName)}" maxlength="20"><span>Redeem code</span><span class="row"><input id="rcode" maxlength="40" autocomplete="off" style="flex:1"><button data-rc>OK</button></span></div>${devOn() ? '<p class="small" style="color:#ffd36b">★ Mission select is unlocked on this device (main menu and pause menu).</p>' : ''}`;
       if (tab === 'accessibility') sb.innerHTML = `<div class="set">${sl('subtitleSize', 'Subtitle size', 12, 32, 1)}${tg('subtitleBg', 'Subtitle background')}${sl('uiScale', 'Interface scale', 0.75, 1.5, 0.05)}${tg('colorblind', 'Colour-blind friendly markers')}${tg('reduceMotion', 'Reduce camera motion (no shake / head-bob)')}</div>`;
       if (tab === 'network') sb.innerHTML = `<p class="small dim">Leave empty to use the free public PeerJS server. To use your own server (see README), enter it here. All players must use the same server.</p><div class="set"><span>Server host</span><input data-k="peerHost" value="${esc(s.peerHost)}" placeholder="e.g. my-server.example.com"><span>Port</span><input data-k="peerPort" value="${esc(s.peerPort)}" placeholder="443"><span>Path</span><input data-k="peerPath" value="${esc(s.peerPath)}">${tg('peerSecure', 'Use HTTPS/WSS')}</div>
         <h3 style="margin-top:1em">TURN relay (optional)</h3><p class="small dim">If joining fails on office/school/mobile networks, a TURN relay passes the traffic through a server. Get one from a TURN provider (or run coturn) and every player enters the same details.</p>
@@ -632,7 +622,7 @@ export const UI = {
     if (Input.pressed('pause')) { if (this.stack.length) this.back(); else if (G.running) this.open('pause'); }
     if (G.running && !this.stack.length && !G.dialogueActive) {
       if (Input.pressed('map')) this.open('map'); else if (Input.pressed('inventory')) this.open('inventory'); else if (Input.pressed('phone')) this.open('phone'); else if (Input.pressed('garage')) this.open('garage');
-      else if (Input.pressed('journal')) this.open('journal');
+      else if (Input.pressed('journal')) this.open('journal'); else if (Input.pressed('empire')) this.open('empire');
       if (local()?.vehicle && (Input.pressed('radio') || (Input.pad && Input.padPressed.has(14)))) { Music.nextStation(); saveSettings(); }
     }
     if (!G.running) return;

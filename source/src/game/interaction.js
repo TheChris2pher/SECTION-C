@@ -1,4 +1,4 @@
-// One reusable interaction framework for doors, vehicles, NPCs, evidence,
+// One reusable interaction framework for doors, vehicles, NPCs, pickups,
 // lab stations, shops, collectibles and mission objects.
 import { G, local } from '../core/ctx.js';
 import { Input } from '../core/input.js';
