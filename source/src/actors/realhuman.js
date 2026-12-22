@@ -28,6 +28,20 @@ import hSoldier from '../../assets/humans_opt/soldier.glb';
 const HF = { krish: hKrish, aalok: hAalok, kushal: hKushal, niraj: hNiraj, m_suit: hSuit, m_work: hWork, m_tee: hTee, m_old: hOld, m_jacket: hJacket, f_casual: hFCasual, f_office: hFOffice, f_dress: hFDress, soldier: hSoldier };
 export const NPC_MODELS = { male: ['m_tee', 'm_work', 'm_old', 'm_jacket', 'm_suit'], female: ['f_casual', 'f_office', 'f_dress'] };
 const STRIP = (n) => n.replace(/^mixamorig:?/, '');
+const _v1 = new THREE.Vector3();
+// Analytic two-bone IK (thigh + shin) that keeps the knee in its animated bend plane.
+function twoBoneIK(upper, lower, a, b, c, target) {
+  const la = a.distanceTo(b), lb = b.distanceTo(c), at = target.clone().sub(a), d = Math.min(Math.max(at.length(), 1e-4), la + lb - 1e-4);
+  const dir = at.normalize(), cur = b.clone().sub(a);
+  let pole = cur.clone().sub(dir.clone().multiplyScalar(cur.dot(dir))); if (pole.lengthSq() < 1e-8) return; pole.normalize();
+  const cosA = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d))), sinA = Math.sqrt(1 - cosA * cosA);
+  const nb = a.clone().add(dir.clone().multiplyScalar(la * cosA)).add(pole.multiplyScalar(la * sinA));
+  const rot = (bone, from, to) => { const q = new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize()); const w = bone.getWorldQuaternion(new THREE.Quaternion()); const pw = bone.parent.getWorldQuaternion(new THREE.Quaternion()); bone.quaternion.copy(pw.invert().multiply(q.multiply(w))); bone.updateMatrixWorld(true); };
+  rot(upper, b.clone().sub(a), nb.clone().sub(a));
+  const nc = lower.children.find(x => x.isBone)?.getWorldPosition(new THREE.Vector3()) || c; // ankle after the thigh moved
+  const kn = lower.getWorldPosition(new THREE.Vector3());
+  rot(lower, nc.clone().sub(kn), target.clone().sub(kn));
+}
 export const BASES = {};
 
 const A = { ready: false };
@@ -180,8 +194,9 @@ function makeBase(scene, kind) {
   if (A.sa) try {
     A.saW ||= worldRests(A.sa.scene); const TX3 = alignedRests(B, A.saW, A.sa.scene);
     for (const [src, nm] of [['Idle', 'idle'], ['Walk', 'walk'], ['Run', 'run']]) { const c = A.sa.animations.find(x => x.name === src); if (c) B.clips['sa_' + nm] = withHips(retargetW(clipToTracks(c), 'sa_' + nm, c.duration, A.saW, B, 0, TX3), c, A.sa.scene, B); }
-    B.clips.idle = B.clips.sa_idle || B.clips.idle; B.clips.walk = B.clips.sa_walk || B.clips.walk; // natural mocap walk; the run stays Xbot's
-    B.mocap = true; B.walkSpd = 1.5; B.runSpd = 3.4; // measured from the clips' strides; runs cycle a bit faster than their natural jog
+    // NOTE: the Soldier rig faces the other way, so its clips bend the knees backwards once copied.
+    // Idle, walk and run all come from the Xbot clips (knees bend the right way); sa_* stay only for reference.
+    B.mocap = true; B.walkSpd = 1.15; B.runSpd = 3.6; // measured from the clips' strides; runs cycle a bit faster than their natural jog
   } catch (e) { console.warn('[realhuman] soldier clips', e); }
   for (const [k, c] of Object.entries(MX.clips)) B.clips['mx_' + k] = retargetW(c.tracks.map(([bn, pr, ti, va]) => [bn, pr, new Float32Array(ti), new Float32Array(va)]), 'mx_' + k, c.d, MW, B, c.hipY || 100, TX2);
   return B;
@@ -285,6 +300,56 @@ export class RealHuman {
     this.cup = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.3 }));
     this.cup.visible = false; this.root.add(this.cup);
   }
+  // 1D blend space: idle (0 m/s) — walk (B.walkSpd) — run (B.runSpd). Walk and run share one phase so
+  // their footfalls line up while blending; the phase advances by distance travelled / stride length.
+  locomotion(dt, v, on) {
+    const A = this.actions, B = this.B; if (!B?.hf || !A.walk || !A.run || !A.idle) return;
+    const W = B.walkSpd || 1.15, R = B.runSpd || 3.6;
+    let wi = 0, ww = 0, wr = 0;
+    if (v < 0.12) wi = 1; else if (v < W) { ww = Math.min(1, v / W); wi = 1 - ww; } else if (v < R) { wr = (v - W) / (R - W); ww = 1 - wr; } else wr = 1;
+    const L = this.loco ||= { wi: 1, ww: 0, wr: 0, phase: 0, master: 0 };
+    const k = Math.min(1, dt * 9); L.wi += (wi - L.wi) * k; L.ww += (ww - L.ww) * k; L.wr += (wr - L.wr) * k;
+    L.master += ((on ? 1 : 0) - L.master) * Math.min(1, dt * 7);
+    if (L.master < 0.01 && !on) { for (const n of ['idle', 'walk', 'run']) if (A[n].isRunning() && this.cur !== n) A[n].setEffectiveWeight(0); return; }
+    const dW = A.walk.getClip().duration, dR = A.run.getClip().duration;
+    const cycW = W * dW, cycR = R * dR;                                         // metres covered per gait cycle
+    const ws = L.ww + L.wr || 1, cyc = (L.ww * cycW + L.wr * cycR) / ws;
+    let rate = v / Math.max(0.2, cyc); rate = Math.min(rate, (L.wr > 0.5 ? 1.8 / dR : 1.6 / dW));  // cycles per second (capped: no cartoon legs)
+    L.phase = (L.phase + rate * dt) % 1;
+    for (const [n, w] of [['idle', L.wi], ['walk', L.ww], ['run', L.wr]]) {
+      const a = A[n]; if (!a.isRunning()) { a.reset(); a.setLoop(2201, Infinity); a.play(); }
+      a.enabled = true; a.setEffectiveWeight(Math.max(0, w * L.master));
+      if (n === 'idle') a.timeScale = 1; else { a.timeScale = 0; a.time = L.phase * a.getClip().duration; }
+    }
+  }
+  // Foot IK: plants each foot on the terrain under it (slopes, kerbs of the height field), lowers the
+  // pelvis for the lower foot, and keeps the foot's own orientation. Skipped on flat ground.
+  footIK(heightAt) {
+    if (!this.B?.hf || !heightAt) return;
+    const b = this.bones, root = this.root; if (!b.LeftFoot || !b.LeftUpLeg) return;
+    root.updateMatrixWorld(true);
+    const rx = root.position.x, rz = root.position.z, g0 = heightAt(rx, rz);
+    const side = (s) => { const f = b[s + 'Foot'].getWorldPosition(_v1); return { s, x: f.x, z: f.z, y: f.y, g: heightAt(f.x, f.z) - g0 }; };
+    const L = side('Left'), R = side('Right');
+    if (Math.abs(L.g) < 0.02 && Math.abs(R.g) < 0.02) { this._ikDrop = (this._ikDrop || 0) * 0.8; this.model.position.y += this._ikDrop; return; }
+    const ank = this._ankleH ??= 0.08 * (this.model.scale.y || 1);
+    const drop = Math.max(-0.4, Math.min(0, L.g, R.g)); this._ikDrop = (this._ikDrop || 0) + (drop - (this._ikDrop || 0)) * 0.35;
+    this.model.position.y += this._ikDrop; root.updateMatrixWorld(true);
+    for (const F of [L, R]) {
+      const up = b[F.s + 'UpLeg'], kn = b[F.s + 'Leg'], ft = b[F.s + 'Foot'];
+      const a = up.getWorldPosition(new THREE.Vector3()), k = kn.getWorldPosition(new THREE.Vector3()), c = ft.getWorldPosition(new THREE.Vector3());
+      const planted = Math.max(0, Math.min(1, 1 - (c.y - (root.position.y + this._ikDrop) - ank) / 0.18));
+      const raise = (F.g - this._ikDrop) * planted;
+      const footQ = ft.getWorldQuaternion(new THREE.Quaternion());
+      // tilt the planted foot to the slope under it (normal from the height field), max ~30°
+      if (planted > 0.05) { const e = 0.25, nx = heightAt(c.x - e, c.z) - heightAt(c.x + e, c.z), nz = heightAt(c.x, c.z - e) - heightAt(c.x, c.z + e); const n = new THREE.Vector3(nx, 2 * e, nz).normalize();
+        if (n.y > 0.7) { const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n); const ang = Math.acos(Math.min(1, n.y)), lim = Math.min(1, 0.55 / Math.max(1e-3, ang)); footQ.premultiply(new THREE.Quaternion().slerp(tilt, planted * lim)); } }
+      const t = c.clone(); t.y += raise;
+      if (Math.abs(raise) >= 0.005) twoBoneIK(up, kn, a, k, c, t);
+      // keep the foot's world orientation from the animation
+      ft.parent.updateWorldMatrix(true, false); ft.quaternion.copy(ft.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(footQ)); ft.updateMatrixWorld(true);
+    }
+  }
   handWorld(out) { const h = this.bones.RightHand; if (!h) return out.copy(this.root.position).setY(this.root.position.y + 1.2); h.updateWorldMatrix(true, false); return h.getWorldPosition(out); }
   setHeadVisible(v) { for (const o of this.headMeshes) if (!o.userData.hidden) o.visible = v; if (this.hair) this.hair.visible = v; }
   play(k, fade = 0.25, ts = 1, once = false) {
@@ -320,15 +385,21 @@ export class RealHuman {
     else if (state === 'pray') mx = X('pray');
     else if (state === 'phone') mx = X('phone');
     else if (state === 'crouch') mx = X(speed > 0.3 ? 'crouch_walk' : 'crouch_idle');
+    else if (state === 'air' && this.B?.hf) { mx = X('jump'); once = true; }
 
     else if (extra.reload && !seated) mx = X('reload');
     else if (extra.melee > 0) { mx = X(extra.meleeAlt ? 'cross_punch' : 'punch'); }
     else if (extra.aim && longGun) mx = state === 'run' || state === 'sprint' ? X('rifle_run') : state === 'walk' ? X('rifle_walk') : X(extra.firing ? 'rifle_fire' : 'rifle_aim');
     else if (extra.aim && extra.gun === 'pistol' && state === 'idle') mx = X('pistol_fire');
     else if (extra.revive) mx = X('kneel');
-    if (mx) { k = mx; ts = mx === 'mx_crouch_walk' ? Math.max(0.6, speed / 1.6) : mx === 'mx_pistol_fire' ? (extra.firing ? 1.4 : 0.0001) : 1; }
+    if (mx) { k = mx; ts = mx === 'mx_crouch_walk' ? Math.min(1.6, Math.max(0.5, speed / 0.8)) : mx === 'mx_pistol_fire' ? (extra.firing ? 1.4 : 0.0001) : mx === 'mx_rifle_walk' ? Math.min(1.6, Math.max(0.6, speed / 1.06)) : mx === 'mx_rifle_run' ? Math.min(1.6, Math.max(0.7, speed / 3.5)) : mx === 'mx_jump' ? 1.15 : 1; }
     const usingMx = !!mx;
-    this.play(k, 0.2, ts, once);
+    // real-human bases: idle / walk / run come from one speed-driven blend space with a shared phase,
+    // so the legs always step at the pace the character actually moves (no skating, no moonwalk)
+    const locoOn = !!this.B?.hf && !mx && !posed && /^(idle|walk|run|sprint|talk|chat|interact|browse|phone|surrender|stand|wait)$/.test(state);
+    if (locoOn) { if (this.cur !== '__loco') { const prev = this.actions[this.cur]; if (prev) prev.fadeOut(0.2); this.cur = '__loco'; } }
+    else this.play(k, mx === 'mx_jump' ? 0.12 : 0.2, ts, once);
+    this.locomotion(dt, locoOn ? (state === 'idle' || !/^(walk|run|sprint)$/.test(state) ? 0 : speed) : 0, locoOn);
     this.mixer.update(dt);
     this.model.position.y = 0; this.model.rotation.set(0, this.flip || 0, 0);
     const hf = !!this.B?.hf;
@@ -364,11 +435,8 @@ export class RealHuman {
       this.rot('Spine1', 0, -0.25, 0); this.rot('Neck', pt * 0.3, 0.2, 0);
     }
     if (extra.hands && !hf) { this.setPose('LeftArm', -0.2, 0, -2.6); this.setPose('RightArm', -0.2, 0, 2.6); this.setPose('LeftForeArm', 0, -0.6, 0); this.setPose('RightForeArm', 0, 0.6, 0); }
-    if (hf && !seated && !usingMx && (state === 'chat' || state === 'talk' || extra.talk) && state !== 'walk' && state !== 'run') {
-      const t = this.t; this.rot('Head', Math.sin(t * 5.1) * 0.06 + Math.sin(t * 1.7) * 0.04, Math.sin(t * 0.9) * 0.12, 0);
-      const g = Math.max(0, Math.sin(t * 1.3)); this.rot('RightForeArm', 0, 0, 0); this.rot('RightArm', g * 0.35, 0, 0); this.rot('Spine1', 0, Math.sin(t * 0.8) * 0.05, 0);
-    }
-    if (extra.landK) this.model.position.y -= extra.landK * 0.1;
+    if (extra.landK && !hf) this.model.position.y -= extra.landK * 0.1;
+    if (hf && extra.ground) this.footIK(extra.ground);
     // keep the cup in the right hand
     this.cup.visible = state === 'drink';
     if (this.cup.visible) { const h = this.bones.RightHand; h.updateWorldMatrix(true, false); this.root.updateWorldMatrix(true, false); const p = new THREE.Vector3(); h.getWorldPosition(p); this.root.worldToLocal(p); this.cup.position.copy(p); }

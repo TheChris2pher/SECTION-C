@@ -48,7 +48,7 @@ export class Npc {
   sync(dt) {
     const st = this.down > 0 ? 'down' : this.talkT > 0 ? 'chat' : (this.activity && this.speed < 0.2 && this.flee <= 0) ? this.activity : this.state;
     this.model.root.position.copy(this.pos);
-    this.model.root.rotation.y = this.yaw; this.model.animate(dt, st, this.speed, { talk: this.talking, fidget: this.fidget });
+    this.model.root.rotation.y = this.yaw; this.model.animate(dt, st, this.speed, { ground: !this.vehicle && G.actors?.[G.localId] && G.actors[G.localId].pos.distanceToSquared(this.pos) < 2000 ? G.world.height : null, talk: this.talking, fidget: this.fidget });
   }
   remove() { G.scene.remove(this.model.root); if (this.model.real) REAL_N--; }
   moveTo(dt, tx, tz, speed) {

@@ -46,11 +46,12 @@ export class Actor {
     this.vy -= 22 * dt; this.pos.y += this.vy * dt;
     if (this.pos.y <= gy) { if (!this.onGround && this.vy < -6) { this.landK = 1; Audio.step(1); } this.pos.y = gy; this.vy = 0; this.onGround = true; } else if (this.pos.y > gy + 0.25) this.onGround = false;
     if (this.pos.y < gy - 0.5) this.pos.y = gy;
-    this.state = !this.onGround ? 'air' : this.crouch ? 'crouch' : this.speed > 6 ? 'sprint' : this.speed > 3.2 ? 'run' : this.speed > 0.15 ? 'walk' : 'idle';
+    this.airT = this.onGround ? 0 : (this.airT || 0) + dt; // short hops off kerbs/slopes don't count as a jump
+    this.state = this.airT > 0.15 ? 'air' : this.crouch ? 'crouch' : this.speed > 6 ? 'sprint' : this.speed > 3.2 ? 'run' : this.speed > 0.15 ? 'walk' : 'idle';
     // footstep audio for the local player only
     if (this === G.actors[G.localId] && this.onGround && this.speed > 1) { this.stepT = (this.stepT || 0) + dt * this.speed; if (this.stepT > 1.6) { this.stepT = 0; Audio.step(); } }
   }
-  jump() { if (this.onGround && !this.crouch) { this.vy = 7; this.onGround = false; } }
+  jump() { if (this.onGround && !this.crouch) { this.vy = 7; this.onGround = false; this.airT = 1; } }
 
   syncModel(dt) {
     const m = this.model.root;
@@ -63,7 +64,7 @@ export class Actor {
     if (this.downT > 0 && !this.vehicle) { this.state = 'down'; this.speed = 0; }
     this.landK = Math.max(0, this.landK - dt * 4);
     const fid = (this.control === 'ai' && this.state === 'idle' && !this.task) ? this.def.idle : null;
-    this.model.animate(dt, this.interacting > 0 ? 'interact' : this.state, this.vehicle ? 0 : this.speed, { steer: this.vehicle?.steer, landK: this.landK, fidget: fid, talk: this.talking, photo: this.photo, headPitch: this.headPitch, aim: (this.aimK || 0) > 0.25 && !this.vehicle && !(this.downT > 0), gun: this.weapon, firing: (this.shootT || 0) > 0, reload: this === G.actors[G.localId] && Combat.reloading === this.weapon && this.reloadT > 0, melee: this.slapT > 0 && /fists|lathi/.test(this.weapon || 'fists') ? 1 : 0, meleeAlt: (this.meleeN || 0) % 2, revive: this.reviving, aimPitch: this === G.actors[G.localId] ? -Cam.pitch * 0.9 + 0.05 : (this.aimPitch || 0), slap: this.slapT > 0 ? 1 - this.slapT / 0.45 : 0, hit: this.hitT > 0 ? 1 - this.hitT / 0.5 : 0 });
+    this.model.animate(dt, this.interacting > 0 ? 'interact' : this.state, this.vehicle ? 0 : this.speed, { ground: !this.vehicle && G.actors?.[G.localId] && G.actors[G.localId].pos.distanceToSquared(this.pos) < 2000 ? G.world.height : null, steer: this.vehicle?.steer, landK: this.landK, fidget: fid, talk: this.talking, photo: this.photo, headPitch: this.headPitch, aim: (this.aimK || 0) > 0.25 && !this.vehicle && !(this.downT > 0), gun: this.weapon, firing: (this.shootT || 0) > 0, reload: this === G.actors[G.localId] && Combat.reloading === this.weapon && this.reloadT > 0, melee: this.slapT > 0 && /fists|lathi/.test(this.weapon || 'fists') ? 1 : 0, meleeAlt: (this.meleeN || 0) % 2, revive: this.reviving, aimPitch: this === G.actors[G.localId] ? -Cam.pitch * 0.9 + 0.05 : (this.aimPitch || 0), slap: this.slapT > 0 ? 1 - this.slapT / 0.45 : 0, hit: this.hitT > 0 ? 1 - this.hitT / 0.5 : 0 });
     this.shootT = Math.max(0, (this.shootT || 0) - dt); this.slapT = Math.max(0, (this.slapT || 0) - dt); this.hitT = Math.max(0, (this.hitT || 0) - dt);
     this.interacting = Math.max(0, this.interacting - dt);
     this.tag.visible = this !== G.actors[G.localId] && G.camera.position.distanceTo(this.pos) > 5;
@@ -146,7 +147,7 @@ export const Player = {
     let dx = f.x * ax.y + r.x * ax.x, dz = f.z * ax.y + r.z * ax.x;
     if (Input.pressed('crouch')) a.crouch = !a.crouch;
     const mag = Math.hypot(ax.x, ax.y);
-    let mode = Input.key('run') ? (a.crouch ? 'walk' : 'sprint') : mag > 0.6 ? 'run' : 'walk';
+    let mode = Input.key('run') ? (a.crouch ? 'walk' : 'sprint') : Input.key('walk') ? 'walk' : mag > 0.6 ? 'run' : 'walk';
     if (Combat.aiming && mode === 'sprint') mode = 'run';
     if (Input.key('run') && a.crouch) a.crouch = false;
     a.move(dt, dx, dz, mode);

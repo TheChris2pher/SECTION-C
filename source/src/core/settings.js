@@ -4,7 +4,7 @@ import { store } from './util.js';
 export const DEFAULT_BINDS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', crouch: 'ControlLeft',
   jump: 'Space', interact: 'KeyE', vehicle: 'KeyF', flashlight: 'KeyL', action: 'KeyG', reload: 'KeyR', nextWeapon: 'KeyQ', prevWeapon: 'KeyZ', fire: 'NumpadEnter', aim: 'NumpadAdd', shop: 'KeyB', camera: 'KeyV', map: 'KeyM',
-  inventory: 'KeyI', phone: 'Tab', pause: 'Escape', journal: 'KeyJ', caseboard: 'KeyC', handbrake: 'Space', horn: 'KeyH', garage: 'KeyK',
+  inventory: 'KeyI', phone: 'Tab', pause: 'Escape', journal: 'KeyJ', caseboard: 'KeyC', handbrake: 'Space', horn: 'KeyH', garage: 'KeyK', walk: 'AltLeft',
 };
 
 export const PRESETS = {

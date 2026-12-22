@@ -14,7 +14,7 @@ export const Input = {
       Input.lastDevice = 'keyboard';
       if (rebindCb) { e.preventDefault(); const cb = rebindCb; rebindCb = null; cb(e.code); return; }
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-      if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
+      if (e.code === 'Tab' || e.code === 'Space' || e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
       if (!down.has(e.code)) pressed.add(e.code);
       down.add(e.code);
     });
