@@ -163,7 +163,14 @@ export class World {
     this.doors = []; this.interiors = []; this.lamps = []; this.reserved = [];
     this.roads = []; this.nodes = []; this.edges = []; this.collectibles = []; this.photoSpots = []; this.parking = [];
     this.group = new THREE.Group();
-    this.height = surfaceHeight; // matches the drawn terrain triangles, so feet never sink into a slope
+    this.height = surfaceHeight;
+    // nearest open ground (not inside a building, wall or booth) to stand someone on
+    this.freeSpot = (x, z, pad = 0.7) => {
+      const blocked = (px, pz) => { for (const c of this.query(px, pz, pad + 0.5)) if (c.h > 0.6 && px > c.x0 - pad && px < c.x1 + pad && pz > c.z0 - pad && pz < c.z1 + pad) return true; return false; };
+      if (!blocked(x, z)) return { x, z };
+      for (let r = 2; r <= 40; r += 1.5) for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2 + r, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (!blocked(px, pz)) return { x: px, z: pz }; }
+      return { x, z };
+    }; // matches the drawn terrain triangles, so feet never sink into a slope
   }
 
   build(scene) {

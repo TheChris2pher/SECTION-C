@@ -296,10 +296,8 @@ export const UI = {
       else if (a === 'dev') this.missionSelect(true); else if (a === 'quit') this.confirm('Quit to the main menu? Progress is saved at each completed mission.', () => endSession()); else this.open(a); });
   },
   scr_phone() {
-    const owned = G.profile.vehicles;
     const el = this.push(this.screen(`<h2>📱 Phone</h2><div class="menu">
-      <button data-sig="1" class="primary">Call ${esc(CHAR[G.localId].vehicle.name)}</button>
-      ${owned.map(t => `<button data-v="${t}">Call my ${VTYPES[t].name}</button>`).join('')}
+      <button data-a="garage" class="primary">🚗 My vehicles / garage (K)</button>
       ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button>
       <button data-a="cam">Camera: ${Cam.mode === 'third' ? 'Third-person' : 'First-person'}</button><button data-a="back">Close</button></div>`));
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
@@ -309,7 +307,23 @@ export const UI = {
       if (a === 'regroup') { const me = local(); for (const x of Object.values(G.actors)) if (x.control === 'ai' && !x.task) { if (x.vehicle) G.vehicleExit(x); x.place(me.pos.x + 2 + Math.random() * 2, me.pos.z + 2 + Math.random() * 2); } this.toast('Team is on the way'); this.pop(); }
       if (a === 'unstuck') { G.resetVehicle(); this.pop(); }
       if (a === 'cam') { Cam.mode = Cam.mode === 'third' ? 'first' : 'third'; G.settings.cameraMode = Cam.mode; saveSettings(); this.pop(); }
-      if (['map', 'journal'].includes(a)) this.open(a); });
+      if (['map', 'journal', 'garage'].includes(a)) this.open(a); });
+  },
+  // 🚗 garage: call any of your cars to you, keep the car you're in, or let one go
+  scr_garage() {
+    const list = G.garage(), me = local(), v = me?.vehicle, keep = v && G.canKeep(v) && v.seats[0] === me.id;
+    const el = this.push(this.screen(`<h2>🚗 My Vehicles</h2><p class="dim small">Press <b>K</b> (controller: D-pad →) anywhere to open this. Steal a car, get in, and keep it here.</p>
+      <div class="menu">${keep ? `<button data-keep="1" class="primary">⭐ Keep this ${esc(VTYPES[v.type].name)} (save to garage)</button>` : ''}
+      <button data-sig="1">Call ${esc(CHAR[G.localId].vehicle.name)} <span class="dim small">(your own ride)</span></button>
+      ${list.map((g, i) => `<div class="row"><button data-i="${i}" style="flex:1;text-align:left"><span style="display:inline-block;width:0.9em;height:0.9em;border-radius:3px;background:${g.color || '#888'};vertical-align:middle"></span> Call my ${esc(VTYPES[g.type].name)}</button><button data-del="${i}" title="Remove from garage">✖</button></div>`).join('') || '<p class="dim small">Garage empty. Steal a car and press K inside it to keep it, or buy one at Ringroad Motors.</p>'}
+      <button data-a="back">Close</button></div>`));
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
+      if (b.dataset.a === 'back') return this.pop();
+      if (b.dataset.keep) { G.keepVehicle(v); this.pop(); return; }
+      if (b.dataset.sig) { G.spawnOwnedVehicle(null, G.localId, true); this.clearScreens(); return; }
+      if (b.dataset.i != null) { const g = list[+b.dataset.i]; G.spawnOwnedVehicle(g.type, G.localId, false, g.color, +b.dataset.i); this.clearScreens(); return; }
+      if (b.dataset.del != null) this.confirm(`Remove this ${VTYPES[list[+b.dataset.del].type].name} from your garage?`, () => { list.splice(+b.dataset.del, 1); saveAll(); this.pop(); this.open('garage'); });
+    });
   },
   scr_characters() {
     const P = G.profile.chars;
@@ -339,11 +353,11 @@ export const UI = {
       pc.outfit = i; local().buildModel(G.scene); saveAll(); Audio.success(); this.pop(); this.open('wardrobe'); });
   },
   scr_dealer() {
-    const el = this.push(this.screen(`<h2>Ringroad Motors</h2><p class="dim small">Bought vehicles can be called from your phone (Tab) anywhere.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${Object.entries(VTYPES).filter(([, v]) => v.price >= 0).map(([k, v]) => { const own = G.profile.vehicles.includes(k); const price = Math.round(v.price * (G.localId === 'niraj' ? 0.9 : 1));
+    const el = this.push(this.screen(`<h2>Ringroad Motors</h2><p class="dim small">Bought vehicles can be called from your phone (Tab) anywhere.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${Object.entries(VTYPES).filter(([, v]) => v.price >= 0).map(([k, v]) => { const own = G.garage().some(g => g.type === k); const price = Math.round(v.price * (G.localId === 'niraj' ? 0.9 : 1));
       return `<div class="card"><h3>${v.name}</h3><div class="small dim">Top speed ${Math.round(v.max * 3.6)} km/h · ${v.seats} seats · handling ${'★'.repeat(Math.round(v.turn * 1.8))}</div><button data-k="${k}" style="margin-top:0.5em">${own ? 'Owned — deliver to me' : `Buy — Rs ${price.toLocaleString()}`}</button></div>`; }).join('')}</div><p>Your money: <b>Rs ${G.profile.money.toLocaleString()}</b></p><button data-b>Back</button>`));
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.b != null) return this.pop(); const k = b.dataset.k, v = VTYPES[k], price = Math.round(v.price * (G.localId === 'niraj' ? 0.9 : 1));
-      if (!G.profile.vehicles.includes(k)) { if (G.profile.money < price) return this.toast('Not enough money'); G.profile.money -= price; G.profile.vehicles.push(k); saveAll(); Audio.success(); this.toast(`Bought ${v.name}!`); }
-      G.spawnOwnedVehicle(k); this.clearScreens(); });
+      let slot = G.garage().findIndex(g => g.type === k); if (slot < 0) { if (G.profile.money < price) return this.toast('Not enough money'); if (G.garage().length >= 12) return this.toast('Garage full (12)'); G.profile.money -= price; G.garage().push({ type: k }); slot = G.garage().length - 1; saveAll(); Audio.success(); this.toast(`Bought ${v.name}!`); }
+      G.spawnOwnedVehicle(k, G.localId, false, null, slot); this.clearScreens(); });
   },
   scr_credits() {
     const el = this.push(this.screen(`<div class="title" style="font-size:2em">MAHA<b>NAGAR</b></div><p class="dim">Chaar Bhai ko Samrajya — an original open-world crime game.</p>
@@ -616,7 +630,7 @@ export const UI = {
     // global shortcuts
     if (Input.pressed('pause')) { if (this.stack.length) this.back(); else if (G.running) this.open('pause'); }
     if (G.running && !this.stack.length && !G.dialogueActive) {
-      if (Input.pressed('map')) this.open('map'); else if (Input.pressed('inventory')) this.open('inventory'); else if (Input.pressed('phone')) this.open('phone');
+      if (Input.pressed('map')) this.open('map'); else if (Input.pressed('inventory')) this.open('inventory'); else if (Input.pressed('phone')) this.open('phone'); else if (Input.pressed('garage')) this.open('garage');
       else if (Input.pressed('journal')) this.open('journal');
     }
     if (!G.running) return;

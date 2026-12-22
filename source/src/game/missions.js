@@ -213,7 +213,7 @@ H.drive = (s, ctx = {}) => {
     update(dt) {
       if (s.time) { t -= dt; if (t <= 0) return 'fail'; }
       if (s.ambush && humans().some(h => h.vehicle)) { ambT -= dt; if (ambT <= 0 && ambN < (s.ambush.cars || 2)) { ambN++; ambT = s.ambush.every || 14; const h = humans().find(h => h.vehicle) || humans()[0]; const back = (h.vehicle ? h.vehicle.yaw : h.yaw) + Math.PI; Combat.carSquad({ x: h.pos.x + Math.sin(back) * 80, z: h.pos.z + Math.cos(back) * 80 }, { faction: s.ambush.faction || 'baagh', tag: ctx.tag, crew: s.ambush.crew || 2 }); G.events.emit('toast', s.ambush.alert || 'Car behind you — they are shooting!'); } }
-      const ok = humans().some(h => (!role || h.id === role) && (h.vehicle || s.onFoot) && near(h, p, r));
+      const ok = humans().some(h => (!role || h.id === role) && near(h, p, h.vehicle ? r : Math.max(r, 14))); // walking there counts too
       if (ok && s.clean && Combat.wanted > 0) { G.events.emit('hint', 'Lose the police first!'); return null; }
       return ok ? 'done' : null;
     },
@@ -379,7 +379,7 @@ H.tail = (s) => {
       if (!tgt) { if (car && npc.hidden !== false) { npc.hidden = false; npc.pos.set(car.pos.x + 2.2, 0, car.pos.z); npc.root && (npc.root.visible = true); npc.model?.root && (npc.model.root.visible = true); } return; }
       // drive the path at a steady, followable speed; slow down for corners
       const nx = path[i + 1] || tgt, turn = Math.abs(Math.atan2(Math.sin(Math.atan2(nx.x - tgt.x, nx.z - tgt.z) - car.yaw), Math.cos(Math.atan2(nx.x - tgt.x, nx.z - tgt.z) - car.yaw)));
-      sp += ((turn > 0.6 ? 7 : 13) - sp) * Math.min(1, dt * 1.5);
+      sp += ((turn > 0.6 ? 8 : 16) - sp) * Math.min(1, dt * 1.5);
       const dx = tgt.x - car.pos.x, dz = tgt.z - car.pos.z, dn = Math.hypot(dx, dz), step = Math.min(dn, sp * dt);
       if (dn > 0.01) { car.pos.x += dx / dn * step; car.pos.z += dz / dn * step; car.pos.y = G.world.height(car.pos.x, car.pos.z); car.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - car.yaw), Math.cos(Math.atan2(dx, dz) - car.yaw)) * Math.min(1, dt * 4); }
       car.speed = 0; car.input = { thr: 0, st: 0, hb: false }; if (dn < 3) i++;
@@ -563,8 +563,8 @@ export class MissionSystem {
     const m = idx >= 0 ? MAIN[idx] : side; if (!m) return;
     if (side) { c.side = c.side.filter(x => x !== id); if (MAIN.findIndex(x => x.ch >= side.ch) > c.mission) c.mission = Math.max(c.mission, MAIN.findIndex(x => x.ch >= side.ch)); }
     const p = point(m.start, false), me = local();
-    if (me) { if (me.vehicle) G.vehicleExit(me, true); me.place(p.x + 3, p.z + 3); }
-    for (const a of Object.values(G.actors)) if (a !== me && a.control === 'ai') { if (a.vehicle) G.vehicleExit(a, true); a.place(p.x + 4 + Math.random() * 3, p.z + 4 + Math.random() * 3); }
+    if (me) { if (me.vehicle) G.vehicleExit(me, true); const f = G.world.freeSpot(p.x + 3, p.z + 3); me.place(f.x, f.z); }
+    for (const a of Object.values(G.actors)) if (a !== me && a.control === 'ai') { if (a.vehicle) G.vehicleExit(a, true); { const f = G.world.freeSpot(p.x + 4 + Math.random() * 3, p.z + 4 + Math.random() * 3); a.place(f.x, f.z); } }
     G.net?.broadcast({ t: 'mjump', campaign: c, x: p.x, z: p.z, title: m.title });
     G.events.emit('toast', `★ Mission select: ${m.title}`); saveAll(); this.refreshStarts();
   }

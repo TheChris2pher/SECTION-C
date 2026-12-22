@@ -123,7 +123,7 @@ export class Vehicle {
     // vehicle-vehicle
     for (const v of G.allVehicles()) { if (v === this) continue; const dx = probe.x - v.pos.x, dz = probe.z - v.pos.z, dd = Math.hypot(dx, dz), m = (d.len + v.def.len) * 0.32; if (dd < m && dd > 0.01) { probe.x += dx / dd * (m - dd) * 0.5; probe.z += dz / dd * (m - dd) * 0.5; hit = true; if (v.traffic) v.bump = 2; } }
     if (hit) {
-      const imp = Math.abs(this.speed); if (imp > 8) { this.health = Math.max(0, this.health - imp * 0.6); Audio.beep(80, 0.2, 'square', 0.12); if (this.driver === G.localId) G.camShake?.(imp / 40); }
+      const imp = Math.abs(this.speed); if (imp > 12) { this.health = Math.max(5, this.health - (imp - 8) * 0.35); /* crashes dent the car but never blow it up */ Audio.beep(80, 0.2, 'square', 0.12); if (this.driver === G.localId) G.camShake?.(imp / 40); }
       this.speed *= -0.25;
     }
     this.pos.x = probe.x; this.pos.z = probe.z;

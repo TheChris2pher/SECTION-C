@@ -118,7 +118,7 @@ function spawnVehicles() {
   for (const c of CHARACTERS) { const h = POI[c.home], sp = roadSpotNear(h.entrance); G.vehicles.push(new Vehicle(c.vehicle.type, sp.x, sp.z, sp.yaw, { id: 'sig_' + c.id, owner: c.id, color: c.vehicle.color })); }
   // bought vehicles at the local player's home
   const homeP = POI[CHAR[G.localId].home];
-  (G.profile.vehicles || []).forEach((t) => { const sp = roadSpotNear(homeP.entrance); G.vehicles.push(new Vehicle(t, sp.x, sp.z, sp.yaw, { id: 'own_' + t, owner: G.localId })); });
+  G.garage().slice(0, 2).forEach((g, i) => { const sp = roadSpotNear(homeP.entrance); G.vehicles.push(new Vehicle(g.type, sp.x, sp.z, sp.yaw, { id: 'own_' + G.localId + '_' + i, owner: G.localId, color: g.color || undefined })); });
   // free parked vehicles — anyone can drive these
   const kinds = ['sedan', 'bike', 'scooter', 'sedan', 'suv', 'van', 'bike', 'sedan', 'scooter', 'truck'];
   const colors = ['#c8c8c8', '#2a2a2a', '#e8e8e8', '#8a1a1a', '#1a3a6a', '#d8b02a', '#3a5a3a', '#6a6a7a', '#e86a2a', '#f0f0f0'];
@@ -172,7 +172,7 @@ G.events.on('respawned', (a) => { if (G.isHost && G.missions?.active && a.contro
 G.vehicleEnter = (a, v, seat) => {
   if (a.vehicle || v.wrecked || a.downT > 0) return; if (seat == null) seat = v.freeSeat(0); if (seat < 0 || v.seats[seat] != null) return;
   v.seats[seat] = a.id; a.vehicle = v; a.seat = seat; a.speed = 0;
-  if (seat === 0 && a.control === 'local') Audio.setEngine(true, 0);
+  if (seat === 0 && a.control === 'local') { Audio.setEngine(true, 0); if (G.canKeep?.(v) && !v._keepHint) { v._keepHint = true; G.events.emit('toast', `Like this ${VTYPES[v.type].name}? Press K (D-pad →) to keep it in your garage`); } }
 };
 G.vehicleExit = (a) => {
   const v = a.vehicle; if (!v) return;
@@ -203,14 +203,23 @@ G.endActivity = (a) => { const t = a.activity; if (!t) return; a.activity = null
 function freeSeats(list, near, r = 18) { return list.filter(s => Math.hypot(s.x - near.x, s.z - near.z) < r && !Object.values(G.actors).some(a => a.activity && a.activity.x === s.x && a.activity.z === s.z) && !G.npcs.ambient.some(n => n.home.x === s.x && n.home.z === s.z && n.activity)); }
 G.freeSeats = freeSeats;
 G.poiSeats = () => Object.values(POI).flatMap(p => p.seats || []);
-G.spawnOwnedVehicle = (type, forId = G.localId, sig = false) => {
-  if (!G.isHost) return G.net.send({ t: 'callVeh', type, sig });
-  const a = G.actors[forId], id = sig ? 'sig_' + forId : 'own_' + type, color = sig ? CHAR[forId].vehicle.color : undefined;
-  if (sig) type = CHAR[forId].vehicle.type;
+// ---- garage: cars you bought or stole and kept. Call any of them to you from anywhere (K / D-pad right).
+G.garage = () => { const P = G.profile; P.vehicles = (P.vehicles || []).map(x => typeof x === 'string' ? { type: x } : x).filter(x => VTYPES[x.type]); return P.vehicles; };
+G.canKeep = (v) => !!v && !v.mission && !v.target && !v.escort && !v.tailCar && !v.wrecked && !String(v.id).startsWith('sig_') && !String(v.id).startsWith('own_') && v.type !== 'police' && VTYPES[v.type];
+G.keepVehicle = (v) => {
+  const list = G.garage(); if (!G.canKeep(v)) return G.events.emit('toast', "This one can't go in your garage");
+  if (list.length >= 12) return G.events.emit('toast', 'Garage full (12) — sell one from the garage menu first');
+  list.push({ type: v.type, color: v.color || null }); if (G.isHost) { v.owner = G.localId; v.id = 'own_' + G.localId + '_' + (list.length - 1); }
+  saveAll(); Audio.success(); G.events.emit('toast', `${VTYPES[v.type].name} saved to your garage — call it any time with K`);
+};
+G.spawnOwnedVehicle = (type, forId = G.localId, sig = false, color = null, slot = null) => {
+  if (!G.isHost) return G.net.send({ t: 'callVeh', type, sig, c: color, slot });
+  const a = G.actors[forId], id = sig ? 'sig_' + forId : 'own_' + forId + '_' + (slot ?? type); if (!sig && !color && slot == null) color = undefined;
+  if (sig) { type = CHAR[forId].vehicle.type; color = CHAR[forId].vehicle.color; }
   const old = G.vehicles.find(v => v.id === id);
   if (old) { if (old.seats.some(s => s)) return G.events.emit('toast', 'Someone is using it right now'); old.remove(); G.vehicles.splice(G.vehicles.indexOf(old), 1); }
   const sp = roadSpotNear(a.pos);
-  G.vehicles.push(new Vehicle(type, sp.x, sp.z, sp.yaw, { id, owner: forId, color }));
+  G.vehicles.push(new Vehicle(type, sp.x, sp.z, sp.yaw, { id, owner: forId, color: color || undefined }));
   G.events.emit('toast', `${sig ? CHAR[forId].vehicle.name : VTYPES[type].name} delivered nearby`);
 };
 
@@ -314,7 +323,7 @@ function setupNetHandlers() {
     n.on('slapfx', (d) => G.slapFx(d.from, d.to));
     n.on('dlgSkip', () => Dialogue.skip());
     n.on('uiResult', (d, p) => G.missions.remoteUIResult(p.char, d.ok, d.idx));
-    n.on('callVeh', (d, p) => { if (d.sig || VTYPES[d.type]) G.spawnOwnedVehicle(d.type, p.char, !!d.sig); });
+    n.on('callVeh', (d, p) => { if (d.sig || VTYPES[d.type]) G.spawnOwnedVehicle(d.type, p.char, !!d.sig, d.c, d.slot); });
     n.on('lateJoin', () => {});
     n.handlers.lateJoin = (p) => { const a = G.actors[p.char]; a.control = 'remote'; a.setTag(`${a.def.short} · ${p.name}`); n.sendTo(p.char, { t: 'start', campaign: G.campaign, lobby: n.lobby, you: p.char }); };
     n.handlers.playerBack = (p) => { const a = G.actors[p.char]; if (a) { a.control = 'remote'; a.task = null; a.setTag(`${a.def.short} · ${p.name}`); } };
@@ -338,7 +347,7 @@ function setupNetHandlers() {
     n.on('reward', (d) => { G.missions.applyReward(d.r); saveAll(); });
     n.on('openUI', (d) => G.events.emit('openUI', d.kind, d.s, (ok, idx) => n.send({ t: 'uiResult', ok, idx })));
     n.on('mabandon', () => UI.toast('Mission abandoned by host'));
-    n.on('mjump', (d) => { Object.assign(G.campaign, d.campaign); const me = local(); if (me) { if (me.vehicle) G.vehicleExit(me, true); me.place(d.x + 2 + Math.random() * 3, d.z + 2 + Math.random() * 3); } UI.toast('Host moved the crew to: ' + d.title); saveAll(); });
+    n.on('mjump', (d) => { Object.assign(G.campaign, d.campaign); const me = local(); if (me) { if (me.vehicle) G.vehicleExit(me, true); const f = G.world.freeSpot(d.x + 2 + Math.random() * 3, d.z + 2 + Math.random() * 3); me.place(f.x, f.z); } UI.toast('Host moved the crew to: ' + d.title); saveAll(); });
     n.onEnd = (reason) => endSession(reason || 'Disconnected');
     return n;
   };

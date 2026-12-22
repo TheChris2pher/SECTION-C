@@ -20,7 +20,7 @@ export const WEAPONS = {
   lathi:   { name: 'Lathi', melee: true, dmg: 32, range: 2.3, rate: 0.6, slot: 1, price: 150, len: 0.9 },
   pistol:  { name: 'Pistol', dmg: 26, rate: 0.26, mag: 12, spread: 0.010, range: 90, slot: 2, price: 1200, ammoPrice: 80, ammoPack: 24, snd: 'pistol', len: 0.22, npcDmg: 7 },
   smg:     { name: 'SMG', dmg: 16, rate: 0.085, mag: 30, spread: 0.032, range: 70, slot: 3, auto: true, price: 3500, ammoPrice: 150, ammoPack: 60, snd: 'smg', len: 0.42, npcDmg: 4 },
-  shotgun: { name: 'Shotgun', dmg: 13, pellets: 8, rate: 0.85, mag: 6, spread: 0.07, range: 32, slot: 4, price: 4500, ammoPrice: 160, ammoPack: 12, snd: 'shotgun', len: 0.85, npcDmg: 14 },
+  shotgun: { name: 'Shotgun', dmg: 13, pellets: 8, rate: 0.85, mag: 6, spread: 0.07, range: 32, slot: 4, price: 4500, ammoPrice: 160, ammoPack: 12, snd: 'shotgun', len: 0.85, npcDmg: 4 },
   rifle:   { name: 'Assault Rifle', dmg: 30, rate: 0.12, mag: 30, spread: 0.016, range: 140, slot: 5, auto: true, price: 8000, ammoPrice: 220, ammoPack: 60, snd: 'rifle', len: 0.8, npcDmg: 8 },
   sniper:  { name: 'Sniper Rifle', dmg: 140, rate: 1.3, mag: 5, spread: 0.001, range: 400, slot: 6, price: 12000, ammoPrice: 300, ammoPack: 10, snd: 'sniper', len: 1.1, zoom: 18, npcDmg: 30 },
 };
@@ -28,14 +28,14 @@ export const WEAPON_ORDER = ['fists', 'lathi', 'pistol', 'smg', 'shotgun', 'rifl
 
 // factions: look + stats. Guards / gangs / police / city guard (army-style)
 const FACTIONS = {
-  street:  { name: 'Street thug', hp: 55, acc: 0.30, looks: [{ model: 'm_tee', tint: '#6a6a70', coatColor: '#3a4a6a', pants: '#2a2a33', coat: 'short' }, { model: 'm_jacket', tint: '#5a4a3a', coatColor: '#5a3a2a', pants: '#1a1a22', coat: 'short' }], weapons: ['fists', 'lathi', 'pistol'] },
-  bhairav: { name: 'Bhairav Gang', hp: 70, acc: 0.33, looks: [{ model: 'm_tee', tint: '#3a5a9a', coatColor: '#2a4a7a', shirt: '#2a4a7a', pants: '#20304a', coat: 'short', headgear: 'beanie', hat: '#7a1a1a' }], weapons: ['lathi', 'pistol', 'pistol', 'smg'] },
-  baagh:   { name: 'Kaalo Baagh', hp: 80, acc: 0.38, looks: [{ model: 'm_jacket', tint: '#262628', coatColor: '#141414', pants: '#141414', coat: 'leather', headgear: 'cap', hat: '#8a1010' }, { model: 'm_jacket', tint: '#1a1a1c', coatColor: '#1a1a1a', pants: '#2a2a2a', coat: 'leather' }], weapons: ['pistol', 'smg', 'smg', 'shotgun'] },
-  guard:   { name: 'Security guard', hp: 85, acc: 0.40, looks: [{ model: 'm_suit', tint: '#6a6a72', coatColor: '#4a4a52', shirt: '#4a4a52', pants: '#2a2a30', coat: 'short', headgear: 'cap', hat: '#2a2a30' }], weapons: ['pistol', 'smg', 'shotgun'] },
-  seth:    { name: 'Syndicate', hp: 95, acc: 0.42, looks: [{ model: 'm_suit', coatColor: '#1c1c22', shirt: '#e8e8e8', pants: '#1c1c22', coat: 'long' }], weapons: ['smg', 'rifle', 'shotgun'] },
-  police:  { name: 'Police', hp: 90, acc: 0.42, looks: [{ model: 'm_work', tint: '#3a4a7a', coatColor: '#2b3d6b', shirt: '#2b3d6b', pants: '#1f2a44', coat: 'short', headgear: 'cap', hat: '#1f2a44' }], weapons: ['pistol', 'pistol', 'smg', 'shotgun'] },
-  swat:    { name: 'Armed Police', hp: 130, acc: 0.5, looks: [{ model: 'soldier', coatColor: '#20242a', pants: '#20242a', coat: 'short', headgear: 'helmet', hat: '#15181c' }], weapons: ['rifle', 'smg'] },
-  army:    { name: 'City Guard', hp: 140, acc: 0.52, looks: [{ model: 'soldier', coatColor: '#4a5a3a', shirt: '#4a5a3a', pants: '#3e4a30', coat: 'short', headgear: 'helmet', hat: '#3a4a2a' }], weapons: ['rifle', 'rifle', 'sniper', 'smg'] },
+  street:  { name: 'Street thug', hp: 45, acc: 0.30, looks: [{ model: 'm_tee', tint: '#6a6a70', coatColor: '#3a4a6a', pants: '#2a2a33', coat: 'short' }, { model: 'm_jacket', tint: '#5a4a3a', coatColor: '#5a3a2a', pants: '#1a1a22', coat: 'short' }], weapons: ['fists', 'lathi', 'pistol'] },
+  bhairav: { name: 'Bhairav Gang', hp: 55, acc: 0.33, looks: [{ model: 'm_tee', tint: '#3a5a9a', coatColor: '#2a4a7a', shirt: '#2a4a7a', pants: '#20304a', coat: 'short', headgear: 'beanie', hat: '#7a1a1a' }], weapons: ['lathi', 'pistol', 'pistol', 'smg'] },
+  baagh:   { name: 'Kaalo Baagh', hp: 60, acc: 0.38, looks: [{ model: 'm_jacket', tint: '#262628', coatColor: '#141414', pants: '#141414', coat: 'leather', headgear: 'cap', hat: '#8a1010' }, { model: 'm_jacket', tint: '#1a1a1c', coatColor: '#1a1a1a', pants: '#2a2a2a', coat: 'leather' }], weapons: ['pistol', 'smg', 'smg', 'shotgun'] },
+  guard:   { name: 'Security guard', hp: 65, acc: 0.40, looks: [{ model: 'm_suit', tint: '#6a6a72', coatColor: '#4a4a52', shirt: '#4a4a52', pants: '#2a2a30', coat: 'short', headgear: 'cap', hat: '#2a2a30' }], weapons: ['pistol', 'smg', 'shotgun'] },
+  seth:    { name: 'Syndicate', hp: 75, acc: 0.42, looks: [{ model: 'm_suit', coatColor: '#1c1c22', shirt: '#e8e8e8', pants: '#1c1c22', coat: 'long' }], weapons: ['smg', 'rifle', 'shotgun'] },
+  police:  { name: 'Police', hp: 70, acc: 0.42, looks: [{ model: 'm_work', tint: '#3a4a7a', coatColor: '#2b3d6b', shirt: '#2b3d6b', pants: '#1f2a44', coat: 'short', headgear: 'cap', hat: '#1f2a44' }], weapons: ['pistol', 'pistol', 'smg', 'shotgun'] },
+  swat:    { name: 'Armed Police', hp: 100, acc: 0.5, looks: [{ model: 'soldier', coatColor: '#20242a', pants: '#20242a', coat: 'short', headgear: 'helmet', hat: '#15181c' }], weapons: ['rifle', 'smg'] },
+  army:    { name: 'City Guard', hp: 110, acc: 0.52, looks: [{ model: 'soldier', coatColor: '#4a5a3a', shirt: '#4a5a3a', pants: '#3e4a30', coat: 'short', headgear: 'helmet', hat: '#3a4a2a' }], weapons: ['rifle', 'rifle', 'sniper', 'smg'] },
 };
 const SKINS = ['#b07a52', '#c8946c', '#9a6a48', '#d8a880', '#8a5a3a', '#e0b48c'];
 
@@ -186,7 +186,7 @@ export const Combat = {
   owned() { const A = this.arms(); return WEAPON_ORDER.filter(w => A.owned.includes(w)); },
   weaponDef(a) { return WEAPONS[a?.weapon] || null; },
   aiWeapon(a) { // AI teammates use the best gun the team has unlocked
-    const lvl = G.campaign?.mission || 0; const best = lvl >= 30 ? 'rifle' : lvl >= 14 ? 'smg' : lvl >= 3 ? 'pistol' : 'fists';
+    const lvl = G.campaign?.mission || 0; const best = lvl >= 30 ? 'rifle' : lvl >= 14 ? 'smg' : lvl >= 2 ? 'pistol' : 'fists';
     return a.def?.aiWeapon && lvl >= 3 ? (lvl >= 14 ? a.def.aiWeapon : 'pistol') : best;
   },
   gunFor(a) { // gun mesh per protagonist
@@ -216,7 +216,9 @@ export const Combat = {
     if (w.mag) {
       a.clip ??= {}; const A = this.arms();
       if (a.clip[a.weapon] == null) { const take = Math.min(w.mag, A.ammo[a.weapon] || 0); a.clip[a.weapon] = take; A.ammo[a.weapon] = (A.ammo[a.weapon] || 0) - take; }
-      if ((Input.pressed('reload') || (pad && Input.padPressed.has(14)) || (a.clip[a.weapon] === 0 && (A.ammo[a.weapon] || 0) > 0)) && a.reloadT <= 0 && a.clip[a.weapon] < w.mag && (A.ammo[a.weapon] || 0) > 0) { a.reloadT = w.mag > 10 ? 1.6 : 1.1; Audio.click(); this.reloading = a.weapon; }
+      const wantReload = Input.pressed('reload') || (pad && (Input.padPressed.has(14) || Input.padPressed.has(13)));
+      if (wantReload && !(A.ammo[a.weapon] > 0) && a.clip[a.weapon] < w.mag) G.events.emit('hint', `No spare ${w.name} ammo — buy more at the gun shop (B) or pick it up from enemies`);
+      if ((wantReload || (a.clip[a.weapon] === 0 && (A.ammo[a.weapon] || 0) > 0)) && a.reloadT <= 0 && a.clip[a.weapon] < w.mag && (A.ammo[a.weapon] || 0) > 0) { a.reloadT = w.mag > 10 ? 1.6 : 1.1; Audio.click(); this.reloading = a.weapon; }
       if (a.reloadT <= 0 && this.reloading === a.weapon) { const need = w.mag - a.clip[a.weapon], take = Math.min(need, A.ammo[a.weapon] || 0); a.clip[a.weapon] += take; A.ammo[a.weapon] -= take; this.reloading = null; }
     }
     if (this.aiming) a.yaw = G.camera ? Math.atan2(-(G.camera.getWorldDirection(tmp).x), -tmp.z) + Math.PI : a.yaw;
@@ -234,11 +236,11 @@ export const Combat = {
   // aim assist: controller / touch (or setting) nudges the camera onto the nearest enemy near the crosshair
   assist(dt, a, w) {
     const mode = G.settings.aimAssist ?? 'auto'; if (mode === 'off') return;
-    const device = Input.lastDevice; if (mode === 'auto' && device === 'keyboard') return;
-    const cam = G.camera, f = cam.getWorldDirection(tmp).clone(); let best = null, bd = device === 'touch' ? 0.35 : 0.16;
+    const device = Input.lastDevice, mouse = device === 'keyboard';
+    const cam = G.camera, f = cam.getWorldDirection(tmp).clone(); let best = null, bd = device === 'touch' ? 0.35 : mouse ? 0.12 : 0.2;
     for (const e of this.enemies) { if (!e.hostile && !e.passive) continue; if (e.dead) continue; const to = eye(e.pos, 1.25).sub(cam.position), d = to.length(); if (d > (w.range || 30)) continue; to.divideScalar(d); const ang = Math.acos(clamp(to.dot(f), -1, 1)); if (ang < bd) { bd = ang; best = to; } }
     if (!best) return;
-    const k = Math.min(1, dt * (device === 'touch' ? 8 : 4));
+    const k = Math.min(1, dt * (device === 'touch' ? 8 : mouse ? (this.aiming ? 5 : 2) : 5));
     const Cam = G.Cam; const wantYaw = Math.atan2(-best.x, -best.z), wantPitch = -Math.asin(clamp(best.y, -1, 1));
     Cam.yaw += angDiff(Cam.yaw, wantYaw) * k; Cam.pitch += (wantPitch - Cam.pitch) * k * 0.7;
   },
@@ -260,7 +262,8 @@ export const Combat = {
   trace(o, d, range, shooter) {
     let best = G.world.raycast(o, d, range), hit = null, kind = 'world';
     const gy = G.world.height(o.x + d.x * best, o.z + d.z * best); if (d.y < 0) { const tg = (o.y - gy) / -d.y; if (tg > 0 && tg < best) { best = tg; kind = 'ground'; } }
-    for (const e of this.enemies) { if (e.dead) continue; const t = rayCapsule(o, d, e.pos, 1.8, 0.42); if (t < best) { best = t; hit = e; kind = 'enemy'; } }
+    const mag = shooter && shooter.control !== 'ai' && shooter.F === undefined && (G.settings.aimAssist ?? 'auto') !== 'off' ? 0.7 : 0.42; // aim assist: near misses count
+    for (const e of this.enemies) { if (e.dead) continue; const t = rayCapsule(o, d, e.pos, 1.8, mag); if (t < best) { best = t; hit = e; kind = 'enemy'; } }
     for (const a of Object.values(G.actors)) { if (a === shooter || a.vehicle) continue; if (shooter && !shooter.F) continue; // protagonists can't hurt each other
       const t = rayCapsule(o, d, a.pos, 1.8, 0.4); if (t < best) { best = t; hit = a; kind = 'actor'; } }
     for (const v of G.allVehicles()) { if (v.pos.distanceTo(o) > range + 10) continue; const t = rayVehicle(o, d, v); if (t < best) { best = t; hit = v; kind = 'vehicle'; } }
@@ -270,7 +273,7 @@ export const Combat = {
   // host: apply a protagonist's shot
   resolve(a, o, d, wid) {
     const w = WEAPONS[wid], r = this.trace(o, d, w.range, a);
-    if (r.kind === 'enemy') { const head = r.point.y - r.hit.pos.y > 1.5; this.damageEnemy(r.hit, w.dmg * (head ? 1.8 : 1) * (a.control === 'ai' ? 0.75 : 1), a); }
+    if (r.kind === 'enemy') { const head = r.point.y - r.hit.pos.y > 1.5; this.damageEnemy(r.hit, w.dmg * (head ? 1.8 : 1), a); }
     else if (r.kind === 'vehicle') this.damageVehicle(r.hit, w.dmg * 0.35, a);
     else if (r.kind === 'npc') this.hurtCivilian(r.hit, a);
     else if (r.kind === 'world' || r.kind === 'ground') puff(r.point);
@@ -318,7 +321,7 @@ export const Combat = {
   },
   damageActor(a, dmg, from) {
     this.ensure(a); if (a.downT > 0 || a.god) return;
-    const diff = { casual: 0.6, normal: 1, advanced: 1.3 }[G.settings.aiDifficulty] || 1;
+    const diff = { casual: 0.5, normal: 0.75, advanced: 1.1 }[G.settings.aiDifficulty] || 0.75;
     dmg *= a.control === 'ai' ? 0.55 : diff; // AI teammates are tougher so split missions stay winnable
     if (a.armor > 0) { const ab = Math.min(a.armor, dmg * 0.7); a.armor -= ab; dmg -= ab; }
     a.hp -= dmg; a.lastHurt = G.t; a.hitT = 0.3;
@@ -331,7 +334,8 @@ export const Combat = {
     this.crime(by, melee ? 'assault' : 'civilian');
   },
   damageVehicle(v, dmg, by) {
-    if (v.wrecked) return; v.health = Math.max(0, v.health - dmg); if (v.traffic) { v.flee = 8; }
+    if (v.wrecked) return; if (v.seats.some(id => id && G.actors[id])) dmg *= 0.45; // the crew's own car is armoured-ish
+    v.health = Math.max(0, v.health - dmg); if (v.traffic) { v.flee = 8; }
     if (v.health <= 0) this.explode(v, by);
   },
   explode(v, by) {
@@ -349,7 +353,7 @@ export const Combat = {
 
   // ---------------- wanted level
   crime(by, kind) {
-    if (!G.isHost || !by || by.F) return;
+    if (!G.isHost || !by || by.F || by.control === 'ai') return; // AI teammates' shots and driving never bring the police
     if (this.noPolice || G.missions?.active?.noPolice) return;
     const add = { shoot: 0, civilian: 1, assault: 0.5, copdown: 1, cophit: 0.6, steal: 0 }[kind] ?? 0;
     // shooting in public only matters when people or police are close
@@ -435,8 +439,9 @@ export const Combat = {
 
   // ---------------- pickups (ammo / health / armour / cash)
   drop(e) {
-    const w = WEAPONS[e.weapon]; const kind = w.mag ? 'ammo' : Math.random() < 0.5 ? 'cash' : 'health';
-    this.addPickup({ x: e.pos.x + 0.6, z: e.pos.z + 0.4, y: e.pos.y, kind, w: w.mag ? e.weapon : null, amount: kind === 'ammo' ? Math.ceil(w.mag * 0.6) : kind === 'cash' ? 40 + Math.floor(Math.random() * 120) : 25 });
+    const w = WEAPONS[e.weapon]; const newGun = w.mag && !this.arms().owned.includes(e.weapon) && Math.random() < 0.45; // enemies sometimes drop their gun
+    const kind = newGun ? 'weapon' : w.mag ? 'ammo' : Math.random() < 0.5 ? 'cash' : 'health';
+    this.addPickup({ x: e.pos.x + 0.6, z: e.pos.z + 0.4, y: e.pos.y, kind, w: w.mag ? e.weapon : null, amount: kind === 'weapon' ? w.mag * 2 : kind === 'ammo' ? Math.ceil(w.mag * 0.6) : kind === 'cash' ? 40 + Math.floor(Math.random() * 120) : 25 });
   },
   addPickup(p) {
     p.id ||= 'pk' + (EID++); const col = { ammo: '#d8b040', health: '#40c060', armor: '#4080e0', cash: '#60c040', weapon: '#e06030' }[p.kind];
@@ -446,7 +451,10 @@ export const Combat = {
   collect(p, a) {
     const amt = p.amount;
     const apply = (who) => {
-      if (p.kind === 'ammo' && p.w) { const A = this.arms(); A.ammo[p.w] = (A.ammo[p.w] || 0) + amt; if (!A.owned.includes(p.w) && Math.random() < 0.5) A.owned.push(p.w); G.events.emit('toast', `+${amt} ${WEAPONS[p.w].name} ammo`); }
+      if (p.kind === 'ammo' && p.w) { const A = this.arms(); let w = p.w;
+        if (!A.owned.includes(w)) { if (Math.random() < 0.5) A.owned.push(w); else { // ammo for a gun you don't have tops up the gun in your hand instead
+          const mine = WEAPONS[G.actors[G.localId]?.weapon]?.mag ? G.actors[G.localId].weapon : A.owned.find(x => WEAPONS[x].mag); if (mine) w = mine; } }
+        const n = w === p.w ? amt : Math.ceil(WEAPONS[w].mag * 0.8); A.ammo[w] = (A.ammo[w] || 0) + n; G.events.emit('toast', `+${n} ${WEAPONS[w].name} ammo`); }
       if (p.kind === 'weapon') { this.give(p.w, p.amount); G.events.emit('toast', `Picked up: ${WEAPONS[p.w].name}`); }
       if (p.kind === 'cash') { G.profile.money += amt; G.events.emit('toast', `+Rs ${amt}`); }
       Audio.ui();
@@ -455,7 +463,7 @@ export const Combat = {
     if (a.id === G.localId) apply(a); else if (a.control === 'remote') G.net?.sendTo(a.id, { t: 'give', p: { kind: p.kind, w: p.w, amount: amt } });
     G.scene.remove(p.mesh); this.pickups.splice(this.pickups.indexOf(p), 1);
   },
-  giveRemote(p) { if (p.kind === 'ammo' && p.w) { const A = this.arms(); A.ammo[p.w] = (A.ammo[p.w] || 0) + p.amount; G.events.emit('toast', `+${p.amount} ${WEAPONS[p.w].name} ammo`); } if (p.kind === 'cash') { G.profile.money += p.amount; G.events.emit('toast', `+Rs ${p.amount}`); } if (p.kind === 'weapon') { this.give(p.w, p.amount); G.events.emit('toast', `Picked up: ${WEAPONS[p.w].name}`); } Audio.ui(); },
+  giveRemote(p) { if (p.kind === 'weapon' && p.w) { this.give(p.w, p.amount); G.events.emit('toast', `Picked up: ${WEAPONS[p.w].name}`); } if (p.kind === 'ammo' && p.w) { const A = this.arms(); A.ammo[p.w] = (A.ammo[p.w] || 0) + p.amount; G.events.emit('toast', `+${p.amount} ${WEAPONS[p.w].name} ammo`); } if (p.kind === 'cash') { G.profile.money += p.amount; G.events.emit('toast', `+Rs ${p.amount}`); } if (p.kind === 'weapon') { this.give(p.w, p.amount); G.events.emit('toast', `Picked up: ${WEAPONS[p.w].name}`); } Audio.ui(); },
 
   // ---------------- AI teammates fight too (called from the AI controller)
   aiFight(dt, a) {
@@ -473,7 +481,7 @@ export const Combat = {
     if (a.fireCd <= 0) {
       a.fireCd = w.rate * (w.auto ? 2.2 : 1.6) + Math.random() * 0.25;
       const o = this.muzzle(a), tgt = eye(best.pos, 0.9 + Math.random() * 0.8), d = tgt.clone().sub(o).normalize();
-      const acc = { casual: 0.7, normal: 0.55, advanced: 0.45 }[G.settings.aiDifficulty] || 0.55;
+      const acc = { casual: 0.85, normal: 0.72, advanced: 0.6 }[G.settings.aiDifficulty] || 0.72;
       const miss = Math.random() > acc; if (miss) d.add(new THREE.Vector3((Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.12)).normalize();
       const end = this.resolve(a, o, d, a.weapon); tracer(o, end); flash(o); Audio.shot(w.snd, o.distanceTo(G.camera.position)); a.shootT = 0.15;
       this.broadcastFx(a.id, o, end, a.weapon);
