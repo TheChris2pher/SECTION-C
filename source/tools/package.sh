@@ -29,6 +29,7 @@ Y
 touch "$OUT/.nojekyll"
 node tools/voices/collect.mjs 2>/dev/null
 mkdir -p "$OUT/voices"; cp voices/lines.json "$OUT/voices/"; [ -d voices/en ] && cp -r voices/en voices/ne voices/probe.mp3 "$OUT/voices/" 2>/dev/null || true
+mkdir -p "$OUT/music"; cp music/*.mp3 music/tracks.json music/README.txt "$OUT/music/"
 mkdir -p "$OUT/.github/workflows"; cp tools/gh/voices.yml "$OUT/.github/workflows/voices.yml"; cp tools/voices/make_voices.py "$OUT/make_voices.py"; cp MAKE_VOICES.bat "$OUT/MAKE_VOICES.bat"
 for d in src tests tools; do cp -r $d "$OUT/source/"; done
 mkdir -p "$OUT/source/assets"; cp -r assets/opt assets/lib assets/humans_opt assets/mixamo_anims.json "$OUT/source/assets/"

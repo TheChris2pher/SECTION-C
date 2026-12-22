@@ -220,7 +220,7 @@ export const Combat = {
     if (w.mag) {
       a.clip ??= {}; const A = this.arms();
       if (a.clip[a.weapon] == null) { const take = Math.min(w.mag, A.ammo[a.weapon] || 0); a.clip[a.weapon] = take; A.ammo[a.weapon] = (A.ammo[a.weapon] || 0) - take; }
-      const wantReload = Input.pressed('reload') || (pad && (Input.padPressed.has(14) || Input.padPressed.has(13)));
+      const wantReload = Input.pressed('reload') || (pad && ((Input.padPressed.has(14) && !a.vehicle) || Input.padPressed.has(13)));
       if (wantReload && !(A.ammo[a.weapon] > 0) && a.clip[a.weapon] < w.mag) G.events.emit('hint', `No spare ${w.name} ammo — buy more at the gun shop (B) or pick it up from enemies`);
       if ((wantReload || (a.clip[a.weapon] === 0 && (A.ammo[a.weapon] || 0) > 0)) && a.reloadT <= 0 && a.clip[a.weapon] < w.mag && (A.ammo[a.weapon] || 0) > 0) { a.reloadT = w.mag > 10 ? 1.6 : 1.1; Audio.click(); this.reloading = a.weapon; }
     }

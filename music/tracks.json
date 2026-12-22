@@ -1,0 +1,52 @@
+{
+ "theme": {
+  "file": "theme.mp3",
+  "len": 96.429,
+  "loop": 91.429
+ },
+ "win": {
+  "file": "win.mp3",
+  "len": 6.845,
+  "loop": null
+ },
+ "fail": {
+  "file": "fail.mp3",
+  "len": 6.104,
+  "loop": null
+ },
+ "roam_day": {
+  "file": "roam_day.mp3",
+  "len": 87.934,
+  "loop": null
+ },
+ "roam_night": {
+  "file": "roam_night.mp3",
+  "len": 87.286,
+  "loop": null
+ },
+ "mission": {
+  "file": "mission.mp3",
+  "len": 57.314,
+  "loop": 55.385
+ },
+ "action": {
+  "file": "action.mp3",
+  "len": 59.479,
+  "loop": 58.182
+ },
+ "radio_lok": {
+  "file": "radio_lok.mp3",
+  "len": 116.86,
+  "loop": null
+ },
+ "radio_lofi": {
+  "file": "radio_lofi.mp3",
+  "len": 123.634,
+  "loop": null
+ },
+ "radio_edm": {
+  "file": "radio_edm.mp3",
+  "len": 124.465,
+  "loop": null
+ }
+}

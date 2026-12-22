@@ -1,6 +1,7 @@
 // Procedural audio (Web Audio): no copyrighted files. Ambience, footsteps,
 // engine, rain, UI, and a generative music bed. Optional browser TTS voices.
 import { G } from './ctx.js';
+import { Music } from './music.js';
 
 let ctx, master, musicG, sfxG, dlgG, ambNoise, ambGain, rainGain, engOsc, engGain, engFilt, musicTimer;
 const VOICE = { krish: { pitch: 0.8, rate: 0.95, slot: 0 }, aalok: { pitch: 0.7, rate: 1.0, slot: 1 }, kushal: { pitch: 1.05, rate: 1.05, slot: 2 }, niraj: { pitch: 1.15, rate: 1.12, slot: 3 } };
@@ -56,13 +57,17 @@ export const Audio = {
     engOsc = ctx.createOscillator(); engOsc.type = 'sawtooth'; engOsc.frequency.value = 40;
     engFilt = ctx.createBiquadFilter(); engFilt.type = 'lowpass'; engFilt.frequency.value = 300;
     engGain = ctx.createGain(); engGain.gain.value = 0; engOsc.connect(engFilt).connect(engGain).connect(sfxG); engOsc.start();
-    this.applyVolumes(); this.startMusic();
+    this.applyVolumes();
+    // original soundtrack files (music/); the generative score below is the fallback when they are missing
+    Music.talking = () => !!(lineAudio && !lineAudio.paused && !lineAudio.ended);
+    Music.attach(ctx, musicG, () => this.startMusic(), () => this.applyVolumes());
     G.events.on('settings', () => this.applyVolumes());
+    G.events.on('radioTune', () => this.tune());
   },
   resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
   applyVolumes() {
     if (!ctx) return; const s = G.settings;
-    master.gain.value = s.master; musicG.gain.value = s.music * 0.35; sfxG.gain.value = s.sfx; dlgG.gain.value = s.dialogue;
+    master.gain.value = s.master; musicG.gain.value = s.music * (Music.available ? 0.6 : 0.35); sfxG.gain.value = s.sfx; dlgG.gain.value = s.dialogue;
   },
   beep(f = 660, d = 0.08, type = 'sine', vol = 0.15) {
     if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain();
@@ -70,6 +75,9 @@ export const Audio = {
     o.connect(g).connect(sfxG); o.start(); o.stop(ctx.currentTime + d + 0.02);
   },
   ui() { this.beep(880, 0.05, 'triangle', 0.08); },
+  // radio tuning: a short burst of static
+  tune() { if (!ctx) return; const n = Math.floor(ctx.sampleRate * 0.28), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n);
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.7; g.gain.value = 0.12; s.connect(f).connect(g).connect(sfxG); s.start(); },
   success() { this.beep(660, 0.12); setTimeout(() => this.beep(990, 0.18), 110); },
   fail() { this.beep(220, 0.3, 'sawtooth', 0.08); },
   step(surface = 0) { if (!ctx) return; this.beep(90 + Math.random() * 40, 0.05, 'triangle', 0.05 + surface * 0.02); },

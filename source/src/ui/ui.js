@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { G, GAME_TITLE, GAME_VERSION, local } from '../core/ctx.js';
 import { Input } from '../core/input.js';
 import { Audio } from '../core/audio.js';
+import { Music, STATIONS } from '../core/music.js';
 import { saveSettings, applyPreset, PRESETS, DEFAULT_BINDS, defaultSettings, recommendPreset } from '../core/settings.js';
 import { newProfile } from '../core/save.js';
 import { saveAll, newCampaign, hasCampaign, exportSave, importSave, deleteSlot, loadAll, SLOTS, slotName, activeSlot, setActiveSlot } from '../core/save.js';
@@ -574,7 +575,7 @@ export const UI = {
         ${tg('shadows', 'Shadows')}${tg('post', 'Cinematic effects (bloom, colour grading)')}${tg('ao', 'Ambient occlusion (soft contact shadows — heavy)')}${sel('shadowSize', 'Shadow quality', [[1024, 'Low'], [2048, 'High'], [4096, 'Ultra']])}${sl('pixelRatio', 'Resolution scale', 0.5, 1.5, 0.05)}${sl('viewDist', 'View distance (m)', 300, 1500, 50)}
         ${sl('npcs', 'Pedestrians', 0, 60, 2)}${sel('fpsLimit', 'Frame-rate limit', [[30, '30 FPS'], [60, '60 FPS'], [120, '120 FPS'], [240, 'Unlimited (V-Sync)']])}${sl('fov', 'Field of view', 55, 100, 1)}
         <span>Display</span><div class="row"><button data-fs>${document.fullscreenElement ? 'Windowed' : 'Fullscreen'}</button><span class="small dim">Traffic & trees apply after restarting the game.</span></div></div>`;
-      if (tab === 'audio') sb.innerHTML = `<div class="set">${sl('master', 'Master volume', 0, 1, 0.05)}${sl('music', 'Music', 0, 1, 0.05)}${sl('sfx', 'Sound effects', 0, 1, 0.05)}${sl('dialogue', 'Dialogue', 0, 1, 0.05)}${tg('voicesOn', 'Character voices (spoken dialogue)')}${tg('npcVoices', 'Townspeople voices')}</div>`;
+      if (tab === 'audio') sb.innerHTML = `<div class="set">${sl('master', 'Master volume', 0, 1, 0.05)}${sl('music', 'Music', 0, 1, 0.05)}${sl('sfx', 'Sound effects', 0, 1, 0.05)}${sl('dialogue', 'Dialogue', 0, 1, 0.05)}${tg('voicesOn', 'Character voices (spoken dialogue)')}${tg('npcVoices', 'Townspeople voices')}${sel('radio', 'Car radio station (N / D-pad ← in a car)', STATIONS.map((st, i) => [i, st.name]))}</div>`;
       if (tab === 'controls') sb.innerHTML = `<p class="small">Active input: <b>${{ keyboard: 'Keyboard & mouse', pad: 'Controller', touch: 'Touch screen' }[Input.lastDevice]}</b>. All three work at the same time — just use the one you like.</p>
         <div class="set">${sl('mouseSens', 'Mouse sensitivity', 0.2, 3, 0.05)}${sl('padSens', 'Controller / touch look sensitivity', 0.2, 3, 0.05)}${tg('invertY', 'Invert look up/down')}${sel('touchMode', 'On-screen touch controls', [['auto', 'Automatic'], ['on', 'Always show'], ['off', 'Hide']])}</div>
         <h3 style="margin-top:1em">Keyboard — click an action, then press a key</h3><div class="set">${Object.keys(DEFAULT_BINDS).map(a => `<span>${a}</span><button data-bind="${a}">${keyName(s.binds[a])}</button>`).join('')}</div>
@@ -632,6 +633,7 @@ export const UI = {
     if (G.running && !this.stack.length && !G.dialogueActive) {
       if (Input.pressed('map')) this.open('map'); else if (Input.pressed('inventory')) this.open('inventory'); else if (Input.pressed('phone')) this.open('phone'); else if (Input.pressed('garage')) this.open('garage');
       else if (Input.pressed('journal')) this.open('journal');
+      if (local()?.vehicle && (Input.pressed('radio') || (Input.pad && Input.padPressed.has(14)))) { Music.nextStation(); saveSettings(); }
     }
     if (!G.running) return;
     this.updateMapLabels();
@@ -706,7 +708,7 @@ export const UI = {
       <button class="tbtn" data-k="camera" style="right:28px;top:250px">CAM</button><button class="tbtn" data-k="phone" style="right:100px;top:250px">PHONE</button><button class="tbtn" data-k="pause" style="left:16px;top:50%">MENU</button>
       <button class="tbtn big fire" data-h="fire" style="right:150px;bottom:150px" id="tFire">FIRE</button><button class="tbtn" data-t="aim" style="right:240px;bottom:120px" id="tAim">AIM</button>
       <button class="tbtn" data-k="nextWeapon" style="right:28px;top:330px" id="tWep">WEAPON</button><button class="tbtn" data-k="reload" style="right:100px;top:330px" id="tRel">RELOAD</button>
-      <button class="tbtn" data-h="handbrake" style="right:128px;bottom:40px;display:none" id="tHB">BRAKE</button><button class="tbtn" data-k="horn" style="right:210px;bottom:30px;display:none" id="tHorn">HORN</button></div>`);
+      <button class="tbtn" data-h="handbrake" style="right:128px;bottom:40px;display:none" id="tHB">BRAKE</button><button class="tbtn" data-k="horn" style="right:210px;bottom:30px;display:none" id="tHorn">HORN</button><button class="tbtn" data-k="radio" style="right:210px;bottom:110px;display:none" id="tRadio">📻</button></div>`);
     this.root.appendChild(t); this.touchEl = t;
     const base = $('#stickBase', t), knob = $('#stickKnob', t); let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
     $('#stick', t).addEventListener('touchstart', (e) => { const p = e.changedTouches[0]; sid = p.identifier; sx = p.clientX; sy = p.clientY; base.style.left = (sx - 65) + 'px'; base.style.bottom = (innerHeight - sy - 65) + 'px'; e.preventDefault(); }, { passive: false });
@@ -724,7 +726,7 @@ export const UI = {
   showTouch(on) { const m = G.settings.touchMode || 'auto'; const show = on && (m === 'on' || (m === 'auto' && Input.isTouch)); this.touchEl.classList.toggle('hidden', !show); },
   updateTouch() {
     if (this.touchEl.classList.contains('hidden')) return;
-    const inV = !!local()?.vehicle; $('#tHB').style.display = inV ? 'flex' : 'none'; $('#tHorn').style.display = inV ? 'flex' : 'none';
+    const inV = !!local()?.vehicle; $('#tHB').style.display = inV ? 'flex' : 'none'; $('#tHorn').style.display = inV ? 'flex' : 'none'; $('#tRadio').style.display = inV && Music.available ? 'flex' : 'none';
     this.touchEl.querySelector('[data-k="jump"]').style.display = inV ? 'none' : 'flex'; this.touchEl.querySelector('[data-k="crouch"]').style.display = inV ? 'none' : 'flex';
     const me = local(), melee = WEAPONS[me?.weapon]?.melee; $('#tFire').textContent = melee ? 'HIT' : 'FIRE'; $('#tFire').style.display = inV && me.seat === 0 ? 'none' : 'flex'; $('#tAim').style.display = inV && me.seat === 0 || melee ? 'none' : 'flex';
     this.touchEl.querySelector('[data-k="interact"]').textContent = inV ? 'EXIT' : G.dialogueActive ? 'NEXT' : 'USE';

@@ -4,7 +4,7 @@ import { store } from './util.js';
 export const DEFAULT_BINDS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', crouch: 'ControlLeft',
   jump: 'Space', interact: 'KeyE', vehicle: 'KeyF', flashlight: 'KeyL', action: 'KeyG', reload: 'KeyR', nextWeapon: 'KeyQ', prevWeapon: 'KeyZ', fire: 'NumpadEnter', aim: 'NumpadAdd', shop: 'KeyB', camera: 'KeyV', map: 'KeyM',
-  inventory: 'KeyI', phone: 'Tab', pause: 'Escape', journal: 'KeyJ', caseboard: 'KeyC', handbrake: 'Space', horn: 'KeyH', garage: 'KeyK', walk: 'AltLeft',
+  inventory: 'KeyI', phone: 'Tab', pause: 'Escape', journal: 'KeyJ', caseboard: 'KeyC', handbrake: 'Space', horn: 'KeyH', garage: 'KeyK', walk: 'AltLeft', radio: 'KeyN',
 };
 
 export const PRESETS = {
@@ -33,7 +33,7 @@ export function defaultSettings() {
   const preset = recommendPreset();
   return {
     preset, ...PRESETS[preset], fpsLimit: 60, fov: 70,
-    master: 0.8, music: 0.45, sfx: 0.8, dialogue: 1.0, voicesOn: true, npcVoices: true,
+    master: 0.8, music: 0.45, radio: 0, sfx: 0.8, dialogue: 1.0, voicesOn: true, npcVoices: true,
     mouseSens: 1.0, padSens: 1.0, invertY: false, cameraMode: 'third', camDist: 5.5,
     subtitleSize: 18, subtitleBg: true, uiScale: 1.0, colorblind: false, reduceMotion: false,
     aiDifficulty: 'normal', touchMode: 'auto', gpsRoute: true, aimAssist: 'auto', lang: 'en', clueMarkers: true, binds: { ...DEFAULT_BINDS }, playerName: 'Player' + Math.floor(Math.random() * 900 + 100),

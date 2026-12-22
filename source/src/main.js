@@ -4,6 +4,7 @@ import { G, GAME_TITLE, local } from './core/ctx.js';
 import { loadSettings, saveSettings } from './core/settings.js';
 import { loadAll, saveAll, newCampaign, hasCampaign } from './core/save.js';
 import { Input } from './core/input.js';
+import { Music } from './core/music.js';
 import { Audio } from './core/audio.js';
 import { clamp, lerp, angDiff, rng } from './core/util.js';
 import { World, POI, LINES } from './world/world.js';
@@ -49,7 +50,7 @@ async function boot() {
   UI.loading('Building the city of Mahanagar…', 0.2); await frame();
   G.world = new World(1337).build(G.scene);
   UI.loading('Lighting the valley…', 0.6); await frame();
-  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); Banter.init();
+  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; Banter.init();
   UI.loading('Loading real-sky lighting and 3D people…', 0.7); await frame(); await Promise.all([loadHumanAssets(), loadModels()]); Realism.init(r, G.scene); G.Realism = Realism; G.sky.sun.shadow.mapSize.set(G.settings.shadowSize, G.settings.shadowSize);
   G.campaign = newCampaign(); G.campaign.time = 17 * 60 + 30; // menu backdrop at golden hour
   UI.loading('Starting traffic and people…', 0.8); await frame();
@@ -172,6 +173,7 @@ G.events.on('respawned', (a) => { if (G.isHost && G.missions?.active && a.contro
 G.vehicleEnter = (a, v, seat) => {
   if (a.vehicle || v.wrecked || a.downT > 0) return; if (seat == null) seat = v.freeSeat(0); if (seat < 0 || v.seats[seat] != null) return;
   v.seats[seat] = a.id; a.vehicle = v; a.seat = seat; a.speed = 0;
+  if (a.control === 'local' && !G._radioHint && Music.available) { G._radioHint = true; G.events.emit('toast', `📻 ${Music.station().name} — press ${G.settings.binds.radio === 'KeyN' ? 'N' : 'the radio key'} (D-pad ←) to change station`); }
   if (seat === 0 && a.control === 'local') { Audio.setEngine(true, 0); if (G.canKeep?.(v) && !v._keepHint) { v._keepHint = true; G.events.emit('toast', `Like this ${VTYPES[v.type].name}? Press K (D-pad →) to keep it in your garage`); } }
 };
 G.vehicleExit = (a) => {
