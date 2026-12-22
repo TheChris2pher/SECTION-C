@@ -495,6 +495,7 @@ export const Combat = {
     if (!G.running) return;
     if (G.isHost) {
       for (const a of Object.values(G.actors)) this.actorTick(dt, a);
+      this.wipeCheck(dt);
       for (const e of this.enemies) this.enemyAI(dt, e);
       for (let i = this.enemies.length - 1; i >= 0; i--) { const e = this.enemies[i]; if ((e.dead && e.deadT > (e.keep ? 1e9 : 30)) || (e.leave && humans().every(h => h.pos.distanceTo(e.pos) > 90))) { e.remove(); this.enemies.splice(i, 1); } }
       this.updatePolice(dt); this.updateCars(dt);
@@ -525,10 +526,27 @@ export const Combat = {
     if (G.t - (a.lastHurt || 0) > 6 && a.hp < 60) a.hp = Math.min(60, a.hp + dt * 6);
     if (a.control === 'ai' && G.t - (a.lastHurt || 0) > 5 && a.hp < 100) a.hp = Math.min(100, a.hp + dt * 8);
   },
+  // the whole crew is down (nobody standing close enough to help): everyone wakes up at the
+  // City Hospital, Rs 100 each, and the police lose interest — GTA "wasted"
+  wipeCheck(dt) {
+    const H = humans(); if (!H.length) return;
+    const allDown = H.every(h => h.downT > 0) && !Object.values(G.actors).some(a => a.control === 'ai' && !(a.downT > 0) && H.some(h => h.pos.distanceTo(a.pos) < 80));
+    this.wipeT = allDown ? (this.wipeT || 0) + dt : 0;
+    if (this.wipeT < 3) return; this.wipeT = 0;
+    if (G.missions?.active) G.missions.failNow?.('The whole crew went down.');
+    this.setWanted(0); this.heat = 0; this.lostT = 0;
+    for (const e of [...this.enemies]) if (e.faction === 'police' || e.faction === 'swat') { e.leave = true; e.alert = false; }
+    this.clearCars?.('police');
+    const h = G.POI?.hospital, p = h ? h.entrance : { x: 0, z: 0 }; let i = 0;
+    for (const a of Object.values(G.actors)) { i++;
+      if (a.control === 'ai') { a.downT = 0; a.hp = 100; a.reviveP = 0; if (a.vehicle) G.vehicleExit(a, true); a.task = null; a.place(p.x + 3 + i, p.z + 3); continue; }
+      this.respawn(a); }
+    G.events.emit('toast', 'WASTED — the crew woke up at City Hospital'); G.net?.broadcast({ t: 'toast', text: 'WASTED — the crew woke up at City Hospital' });
+  },
   respawn(a) {
     const h = G.world && (G.POI?.hospital); const p = h ? h.entrance : { x: 0, z: 0 };
     a.hp = 100; a.armor = 0; a.downT = 0; a.reviveP = 0;
-    const loss = Math.min(G.profile.money, 300);
+    const loss = Math.min(G.profile.money, 100);
     if (a.id === G.localId) { G.events.emit('fade', 1.4); setTimeout(() => { a.place(p.x + 2, p.z + 2, 0); G.profile.money -= loss; G.events.emit('toast', `You woke up at the hospital (-Rs ${loss})`); }, 600); }
     else if (a.control === 'remote') { a.place(p.x + 2, p.z + 2, 0); G.net?.sendTo(a.id, { t: 'correct', x: p.x + 2, z: p.z + 2, respawn: loss }); }
     if (humans().every(h => h === a || h.downT > 0 || h.pos.distanceTo(a.pos) > 1e9)) this.setWanted(0);
@@ -582,13 +600,17 @@ export const Combat = {
     this.enemyShoot(dt, e, tgt, td, tp);
   },
   enemyShoot(dt, e, tgt, td, tp) {
-    const W = WEAPONS[e.weapon]; if (W.melee) return;
+    const W = WEAPONS[e.weapon]; if (W.melee) return; e.seeT = (e.seeT || 0) + dt;
     e.fireT -= dt;
     if (e.fireT <= 0 && e.aimK > 0.6) {
       if (e.mag <= 0) { e.mag = W.mag; e.fireT = 1.6; return; }
       e.mag--; e.fireT = W.rate * (W.auto ? 1.6 : 2.4) + Math.random() * 0.5 + (W.auto && e.mag % 5 === 0 ? 0.8 : 0);
       const from = e.real && e.model.handWorld ? e.model.handWorld(V()).add(new THREE.Vector3(Math.sin(e.yaw) * 0.25, 0.05, Math.cos(e.yaw) * 0.25)) : eye(e.pos, 1.35);
-      let p = e.acc * clamp(1.15 - td / W.range, 0.15, 1) * (tgt.crouch ? 0.7 : 1) * (tgt.speed > 4 ? 0.7 : 1) * (tgt.vehicle ? 0.7 : 1);
+      // fair fights: running, cover and being in a moving car make you hard to hit; enemies need a moment to
+      // find their aim, and a player who was just hit gets a short breather (no instant melt from five guns)
+      if (e._tgt !== tgt) { e._tgt = tgt; e.seeT = 0; }
+      const mv = tgt.vehicle ? (Math.abs(tgt.vehicle.speed) > 10 ? 0.35 : 0.7) : tgt.speed > 6.5 ? 0.3 : tgt.speed > 3 ? 0.45 : 1;
+      let p = e.acc * 0.7 * clamp(1.15 - td / W.range, 0.15, 1) * (tgt.crouch ? 0.7 : 1) * mv * clamp((e.seeT || 0) / 2.5, 0.25, 1) * (G.t - (tgt.lastHurt || -9) < 0.4 ? 0.3 : 1);
       const diff = { casual: 0.65, normal: 1, advanced: 1.25 }[G.settings.aiDifficulty] || 1; p *= diff;
       const pellets = W.pellets || 1; let end = null;
       for (let i = 0; i < pellets; i++) {
