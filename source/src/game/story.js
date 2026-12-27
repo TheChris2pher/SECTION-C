@@ -449,6 +449,7 @@ const OLD = [
 // people met out in Greater Mahanagar
 const nElder = npc('elder', 'Ba (village elder)', { topi: '#8a6a3a', beard: true, height: 0.94 });
 NPC_NAMES.Kunwar = 'President Kunwar';
+NPC_NAMES.mrx = 'Mr. X (phone)'; NPC_NAMES.meera = 'Meera Thapa';
 const nGanesh = npc('ganesh', 'Ganesh Rana (truck mafia)', { shirt: '#5a4a3a', beard: true, build: 1.3 });
 const nTollman = npc('tollman', 'Toll clerk', { shirt: '#c8a030', cap: '#2a2a2a' });
 const nRacer = npc('racer', 'Bullet Bikram (racer)', { shirt: '#c83a2a', hairStyle: 'messy' });
@@ -838,4 +839,61 @@ export const SIDE = [
   m('s23', 9, 'Hit List: Minister', 'hall', 'Kunwar\'s finance minister.', [K('hotel', 'Minister Basnet', 'seth', { guards: 5, flee: 'suv', bossWeapon: 'smg', hp: 160, text: 'Take out Minister Basnet' }), ESC(3)], { side: true, money: 4000 }),
   m('s24', 10, 'Army Patrols', 'square', 'Clear army patrols from the old city.', [CARF('army', 3, { text: 'Take out the army patrol cars' })], { side: true, money: 3500 }),
   m('s25', 10, 'Galli ko Utsav', 'teashop', 'Throw a festival for Galli No. 7.', [LOOT('square', 4, 0, { label: 'Set up festival stalls', prop: 'box', text: 'Set up the festival in Durbar Chowk' }), DEF('square', 45, 'army', { text: 'Keep the festival safe', n: 2, every: 10, max: 4 })], { side: true, money: 2000 }),
+  // ───────────── THRILLER CONTRACTS — a voice on the phone, a city full of lies ─────────────
+  m('x01', 2, 'Contract: Rooftop', 'hotel', 'A stranger calls with a job and a rifle.', [
+    S('mrx|Krish Sapkota. Don\'t ask my name. Call me Mr. X.', 'K|People who hide their names usually hide other things too.', 'mrx|A loan shark at the Midnight Tongba Bar breaks fingers for Kunwar\'s men. Tonight he meets his two collectors. Here is the plan: you take the hotel corner, they never see you.', 'A|And the rifle?', 'mrx|Already in the alley. Rs 4000 when it\'s done.'),
+    { t: 'snipe', at: 'hotel', target: 'bar', n: 3, faction: 'seth', name: 'Loan shark Bista', time: 110, goText: 'Get to the corner by the Royal Casino Hotel', text: 'Take out Bista and his collectors' },
+    ESC(2, { text: 'Lose the police' }),
+    S('mrx|Clean work. The money is under the bench at Shanti Park.', 'K|And what do you get, Mr. X?', 'mrx|Quiet. For now.'),
+  ], { side: true, money: 4000 }),
+  m('x02', 3, 'Contract: Double Cross', 'park', 'Mr. X wants a briefcase picked up at the docks.', [
+    S('mrx|A briefcase at Trishul Cargo Docks. Pick it up, bring it to me. Easy money.', 'U|Nothing is easy money. Easy money is a trap with a smile.', 'K|Then we walk in smiling too.'),
+    AMB('cargo', 'seth', 2, { text: 'Drive to the docks' }),
+    LOOT('cargo', 1, 0, { label: 'Grab the briefcase', prop: 'bag' }),
+    S('N|It\'s empty. It\'s… a phone. It\'s ringing.', 'mrx|Sorry, boys. Kunwar pays better. Goodbye.', 'K|Everybody down! Now!'),
+    F('cargo:1', 'seth', 7, { text: 'Survive the ambush' }),
+    CARF('seth', 2, { text: 'More of them on the road!' }),
+    S('A|He sold us.', 'K|No. He tested us. And now we know what he looks like when he lies.'),
+  ], { side: true, money: 2500 }),
+  m('x03', 4, 'Night Shift', 'home_krish', 'The bank\'s night vault — in and out in five minutes.', [
+    Sx({ time: 1 * 60 + 40 }, 'K|Here is the plan. Look at the map. Guards change shift at two. Kushal, the cameras. Aalok, the vault. Niraj, engine running at the back.', 'U|Cameras give me ninety seconds. Not one more.', 'N|Then I\'ll be there in eighty.', 'A|Take this. Keys from the cleaner. Back door.'),
+    SPLIT({
+      krish: [F('bank:1', 'guard', 4, { text: 'Silence the night guards' })],
+      aalok: [HOLD('bank', 'Crack the night vault', 9, { prop: 'safe' })],
+      kushal: [HOLD('news', 'Loop the bank cameras from the TV station roof', 7, { prop: 'laptop' })],
+      niraj: [DR('bank', { text: 'Bring the van to the back door', time: 120 })],
+    }),
+    LOOT('bank', 5, 9000, { label: 'Fill the bags', prop: 'bag', spread: 6 }),
+    ESC(3, { text: 'Get away clean' }),
+  ], { side: true, money: 6000 }),
+  m('x04', 5, 'Sky Drop', 'airport', 'Fly a crate of medicine past the blockade.', [
+    T(nPilot, 'airport', ['pilot|Kunwar\'s checkpoints stopped the medicine trucks to the hill villages. The plane is fuelled.', 'K|I\'ve never flown.', 'pilot|W for throttle, Shift to climb, bank with A and D. Stay above the rings and you\'ll be fine. Probably.']),
+    { t: 'fly', rings: [[4500, 200, 30], [4700, -200, 90], [4200, -700, 140], [3300, -900, 150], [2400, -600, 120], [1500, -200, 90]], drop: true, time: 260, text: 'Fly the medicine run through the rings' },
+    DR('farm', { text: 'Reach the drop zone before Kunwar\'s men' }),
+    F('farm', 'seth', 5, { text: 'Kunwar\'s men found the crate — take them out' }),
+    LOOT('farm', 1, 0, { label: 'Hand the medicine to the villagers', prop: 'box' }),
+  ], { side: true, money: 3500 }),
+  m('x05', 5, 'The Witness', 'police', 'A woman saw Kunwar\'s men kill a judge.', [
+    T(nLawyer, 'police', ['lawyer|Meera Thapa saw everything. If she reaches Nagar Bhawan alive, the case is real.', 'meera|They have my photo on every gang phone in the city.', 'K|Then you ride with us. Head down, seatbelt on.']),
+    ESCORT('police', 'hall', { label: 'Meera\'s car', vtype: 'sedan', faction: 'seth', cars: 3, every: 14, text: 'Get Meera to Nagar Bhawan alive' }),
+    S('meera|You didn\'t have to do this.', 'K|Somebody did. Today it was us.'),
+  ], { side: true, money: 4500 }),
+  m('x06', 6, 'Highway Hijack', 'toll', 'An armoured van carries Kunwar\'s election cash.', [
+    S('N|Armoured van, two escorts, ring highway, five minutes.', 'K|The cash buys votes. Let\'s buy them back for the people.'),
+    CHASE('toll', 'bazaar', { vtype: 'van', color: '#3a3a3a', text: 'Stop the armoured van', hp: 260 }),
+    CARF('seth', 2, { text: 'The escorts are on you!' }),
+    LOOT('bazaar', 4, 12000, { label: 'Crack the van and take the cash', prop: 'bag' }),
+    ESC(3),
+  ], { side: true, money: 5000 }),
+  m('x07', 7, 'Contract: Mr. X', 'news', 'Mr. X calls again. This time, you set the trap.', [
+    S('mrx|I hear you\'re angry. I have a job that pays enough to forgive me.', 'K|Where?', 'mrx|Rastriya Bank roof. A courier.', 'U|I traced his call. He will be watching from the TV station roof himself. Here is the plan: we let him think we came for the courier.'),
+    { t: 'snipe', at: 'bank', target: 'news', n: 2, faction: 'seth', name: 'Mr. X', time: 100, goText: 'Take position at Rastriya Bank', text: 'Mr. X is on the TV station roof — take him down' },
+    ESC(3),
+    S('A|Who was he?', 'K|Nobody. That was the point of him.'),
+  ], { side: true, money: 7000 }),
+  m('x08', 8, 'Night Flight', 'airport', 'Fly a sick child to the city hospital at night — under the radar.', [
+    Sx({ time: 23 * 60 }, 'pilot|The road is blocked by the army. The child won\'t last the drive.', 'K|Then we go over them. Low and fast.'),
+    { t: 'fly', rings: [[4400, 200, 25], [3600, 300, 60], [2600, 200, 70], [1600, 0, 70], [800, -100, 60]], land: false, time: 200, text: 'Fly low under the radar through the rings' },
+    DR('hospital', { text: 'Get the child into City Hospital' }),
+  ], { side: true, money: 3000 }),
 ];

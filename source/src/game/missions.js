@@ -207,6 +207,58 @@ H.kill = (s, ctx) => {
   };
 };
 
+// sniper contract: get to the vantage point, then pick off the targets before they leave
+H.snipe = (s, ctx) => {
+  const van = point(s.at, false), tgt = point(s.target, s.inside ?? false), tag = ctx.tag, n = s.n || 3;
+  let phase = 0, targets = [], T = s.time || 120, given = false;
+  return {
+    get text() { return phase === 0 ? (s.goText || `Get to the vantage point (${placeName(s.at)})`) : `${s.text || 'Snipe the targets'} — ${targets.filter(t => !t.dead).length} left · ${Math.ceil(T)} s`; },
+    get timer() { return phase ? T : null; },
+    get markers() { return phase === 0 ? [van] : targets.filter(t => !t.dead).map(t => t.pos); },
+    update(dt) {
+      const me = local();
+      if (phase === 0) {
+        if (me && Math.hypot(me.pos.x - van.x, me.pos.z - van.z) < 6) {
+          phase = 1; if (!given) { given = true; Combat.give('sniper', 15); G.net?.broadcast({ t: 'giveW', w: 'sniper', n: 15 }); }
+          for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const e = Combat.spawn({ faction: s.faction || 'seth', x: tgt.x + Math.cos(a) * 5, z: tgt.z + Math.sin(a) * 5, tag, name: i === 0 ? (s.name || 'Target') : null, boss: i === 0, weapon: 'pistol', passive: true, leash: 30 }); targets.push(e); }
+          G.events.emit('toast', 'In position. Hold your breath — aim (right mouse) and fire.', true);
+        }
+        return null;
+      }
+      T -= dt; if (targets.every(t => t.dead)) return 'done';
+      if (T <= 0) { this.failText = 'The targets got away.'; return 'fail'; }
+      // targets mill around; once shooting starts they panic and run for cover
+      for (const t of targets) if (!t.dead && t.passive && Math.random() < dt * 0.2) { t.yaw += (Math.random() - 0.5) * 2; }
+      return null;
+    },
+    cleanup() {},
+  };
+};
+// flying: board the plane at the airport, fly through the rings, optionally drop cargo or land
+H.fly = (s, ctx) => {
+  const rings = (s.rings || []).map(([x, z, y]) => ({ x, z, y }));
+  const plane = () => G.vehicles.find(v => v.id === 'airport_plane');
+  let i = 0, meshes = [], T = s.time || 240;
+  const mk = (r) => { const m = new THREE.Mesh(new THREE.TorusGeometry(14, 1.1, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.75 })); m.position.set(r.x, r.y, r.z); G.scene.add(m); return m; };
+  return {
+    get text() { const p = plane(), me = local(); if (!me?.vehicle || me.vehicle !== p) return 'Get in the plane at Mahanagar Airport (W throttle · Shift climb · Ctrl dive · A/D bank)';
+      return i < rings.length ? `${s.text || 'Fly through the rings'} — ${i}/${rings.length} · ${Math.ceil(T)} s` : (s.land ? 'Land back on the runway' : 'Done'); },
+    get markers() { const p = plane(), me = local(); if (!me?.vehicle || me.vehicle !== p) return [p ? p.pos : { x: 3770, z: 200 }]; return i < rings.length ? [rings[i]] : s.land ? [{ x: 4200, z: 200 }] : []; },
+    get timer() { return local()?.vehicle === plane() ? T : null; },
+    update(dt) {
+      const p = plane(), me = local(); if (!p) return 'done';
+      if (p.wrecked) { this.failText = 'The plane went down.'; return 'fail'; }
+      if (me?.vehicle !== p) return null;
+      if (!meshes.length) meshes = rings.map(mk);
+      T -= dt; if (T <= 0) { this.failText = 'Too slow.'; return 'fail'; }
+      meshes.forEach((m, k) => { m.material.color.set(k === i ? 0xffd84a : 0x6a8aff); m.visible = k >= i; m.lookAt(p.pos.x, m.position.y, p.pos.z); });
+      if (i < rings.length) { const r = rings[i]; if (Math.hypot(p.pos.x - r.x, p.pos.z - r.z) < 16 && Math.abs(p.pos.y - r.y) < 16) { i++; Audio.ui(); if (s.drop && i === rings.length) G.events.emit('toast', 'Cargo dropped!', true); } return null; }
+      if (s.land) return p.onGround && Math.abs(p.speed) < 3 && Math.hypot(p.pos.x - 4200, p.pos.z - 200) < 600 ? 'done' : null;
+      return 'done';
+    },
+    cleanup() { for (const m of meshes) G.scene.remove(m); },
+  };
+};
 H.drive = (s, ctx = {}) => {
   const p = point(s.to), r = s.r || 12, role = s.role; let t = s.time || 0;
   if (role && isAI(role)) { let fin = false; aiJob(role, p, { dur: 0.3, solo: true, done: () => fin = true }); return { text: `${CHAR[role].short} is driving to ${placeName(s.to)}`, markers: [p], update: () => fin ? 'done' : null, cleanup() { clearJob(role); } }; }

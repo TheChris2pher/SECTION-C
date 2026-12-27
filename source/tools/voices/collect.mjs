@@ -16,7 +16,7 @@ const dev = ['a', 'b', 'c'].flatMap(k => JSON.parse(fs.readFileSync(ROOT + `tool
 const DEV = Object.fromEntries(roman.map((r, i) => [r, dev[i]]));
 
 const key = (t) => { let h = 2166136261 >>> 0; for (const ch of String(t)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
-const FEMALE = new Set(['didi', 'rojina', 'journo', 'jalpari']);
+const FEMALE = new Set(['didi', 'rojina', 'journo', 'jalpari', 'meera']);
 // English casting: every main character has a voice of their own (deep, calm, presence for the four founders);
 // everyone else gets a stable pick from a pool, by name, so the same person always sounds the same.
 const CAST_EN = {
@@ -27,7 +27,7 @@ const CAST_EN = {
   Kunwar: ['en-GB-ThomasNeural', '-16Hz', '-12%'],     // the big villain
   dhakal: ['en-US-RogerNeural', '-10Hz', '-6%'], gcap: ['en-US-SteffanNeural', '-8Hz', '-4%'], warden: ['en-US-EricNeural', '-12Hz', '-6%'],
   elder: ['en-IN-PrabhatNeural', '-8Hz', '-14%'], hari: ['en-IN-PrabhatNeural', '-4Hz', '-8%'], thapa: ['en-US-GuyNeural', '-6Hz', '-2%'],
-  didi: ['en-IN-NeerjaNeural', '+0Hz', '-2%'], rojina: ['en-US-AvaNeural', '-2Hz', '+0%'], journo: ['en-GB-SoniaNeural', '+0Hz', '+2%'], jalpari: ['en-US-EmmaNeural', '-3Hz', '-4%'],
+  mrx: ['en-GB-ThomasNeural', '-6Hz', '-10%'], meera: ['en-GB-SoniaNeural', '-2Hz', '-4%'], didi: ['en-IN-NeerjaNeural', '+0Hz', '-2%'], rojina: ['en-US-AvaNeural', '-2Hz', '+0%'], journo: ['en-GB-SoniaNeural', '+0Hz', '+2%'], jalpari: ['en-US-EmmaNeural', '-3Hz', '-4%'],
 };
 const POOL_M = ['en-US-GuyNeural', 'en-US-EricNeural', 'en-US-RogerNeural', 'en-US-SteffanNeural', 'en-AU-WilliamNeural', 'en-IN-PrabhatNeural', 'en-US-BrianNeural', 'en-GB-ThomasNeural'];
 const POOL_F = ['en-US-AriaNeural', 'en-US-JennyNeural', 'en-GB-LibbyNeural', 'en-IN-NeerjaNeural', 'en-US-MichelleNeural', 'en-IE-EmilyNeural'];

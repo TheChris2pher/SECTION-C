@@ -14,6 +14,7 @@ import { AI } from './actors/ai.js';
 import { Population } from './actors/npc.js';
 import { CHARACTERS, CHAR } from './actors/characters.js';
 import { Vehicle, Traffic, VTYPES } from './vehicles/vehicles.js';
+import { AirTraffic } from './vehicles/aircraft.js';
 import { Interact } from './game/interaction.js';
 import { Dialogue } from './game/dialogue.js';
 import { Cutscene } from './game/cutscene.js';
@@ -119,6 +120,7 @@ export function startSession({ campaign, slot, assignments, names = {} }) {
 
 function spawnVehicles() {
   // each protagonist's own vehicle, parked at their home
+  G.vehicles.push(new Vehicle('plane', 3770, 200, Math.PI / 2, { id: 'airport_plane', color: '#1d4f8a' })); // anyone can fly it from the airport runway
   for (const c of CHARACTERS) { const h = POI[c.home], sp = roadSpotNear(h.entrance); G.vehicles.push(new Vehicle(c.vehicle.type, sp.x, sp.z, sp.yaw, { id: 'sig_' + c.id, owner: c.id, color: c.vehicle.color })); }
   // bought vehicles at the local player's home
   const homeP = POI[CHAR[G.localId].home];
@@ -448,7 +450,8 @@ function update(dt) {
     if (G.isHost) { Cutscene.update(dt); Dialogue.update(dt); G.missions.update(dt); StreetLife.update(dt); }
     if (!G.isHost) for (const n of G.npcs.named.values()) if (n.netT) { const k = Math.min(1, dt * 8); n.pos.x = lerp(n.pos.x, n.netT.x, k); n.pos.z = lerp(n.pos.z, n.netT.z, k); n.pos.y = G.world.height(n.pos.x, n.pos.z); n.yaw = n.netT.yaw; n.state = n.netT.st; n.speed = n.netT.sp; }
     G.world.outer?.update(Object.values(G.actors).map(a => a.pos));
-    G.traffic.update(dt, me.pos); G.npcs.update(dt, me.pos);
+    G.traffic.update(dt, me.pos); G.npcs.update(dt, me.pos); AirTraffic.update(dt, me.pos);
+    { const pl = G.vehicles.find(v => v.id === 'airport_plane'); if (pl && pl.wrecked && !pl.driver && pl.pos.distanceTo(me.pos) > 300) { pl.wrecked = false; pl.health = 100; pl.pos.set(3770, G.world.height(3770, 200), 200); pl.yaw = Math.PI / 2; pl.speed = 0; pl.thrK = 0; pl.roll = 0; pl.flightPitch = 0; } }
     G.world.updateDoors(dt, [...Object.values(G.actors).map(a => a.pos), ...[...G.npcs.named.values()].map(n => n.pos)]);
   }
   for (const a of Object.values(G.actors)) a.syncModel(dt);

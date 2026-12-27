@@ -8,6 +8,7 @@ import { LINES } from '../world/world.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { carModel } from '../world/models.js';
 import { buildBike } from './bikes.js';
+import { buildPlane, flyPlane } from './aircraft.js';
 
 export const VTYPES = {
   sedan:   { name: 'Suzuki-style Sedan', price: 0, len: 4.4, wid: 1.8, hgt: 1.4, max: 38, acc: 9, brake: 18, turn: 1.9, grip: 6, mass: 1, seats: 4, color: '#c8c8c8', camD: 7, camH: 2.0, kind: 'car', engine: 1 },
@@ -22,6 +23,7 @@ export const VTYPES = {
   van:     { name: 'Delivery Van', price: 2500, len: 5.0, wid: 2.0, hgt: 2.2, max: 30, acc: 6, brake: 13, turn: 1.4, grip: 5, mass: 1.7, seats: 4, color: '#e8e8e0', camD: 9, camH: 2.8, kind: 'car', engine: 1 },
   truck:   { name: 'Tata-style Truck', price: 6000, len: 7.5, wid: 2.4, hgt: 3.0, max: 24, acc: 4.5, brake: 10, turn: 1.1, grip: 4, mass: 3, seats: 2, color: '#d88a2a', camD: 12, camH: 3.6, kind: 'truck', engine: 1 },
   bus:     { name: 'Sajha-style City Bus', price: 8000, len: 10, wid: 2.5, hgt: 3.0, max: 22, acc: 4, brake: 9, turn: 1.0, grip: 4, mass: 3.5, seats: 4, color: '#2a7a3a', camD: 14, camH: 4, kind: 'truck', engine: 1 },
+  plane:   { name: 'Light Plane', price: -1, len: 8.0, wid: 10.4, hgt: 2.8, max: 62, lift: 26, acc: 6, brake: 8, turn: 1.0, grip: 5, mass: 1.2, seats: 4, color: '#1d4f8a', camD: 16, camH: 5, kind: 'air', engine: 1 },
   police:  { name: 'Police Jeep', price: -1, len: 4.6, wid: 1.9, hgt: 1.8, max: 42, acc: 10, brake: 18, turn: 1.8, grip: 7, mass: 1.3, seats: 4, color: '#1a3a8a', camD: 8, camH: 2.4, kind: 'car', engine: 1, siren: true },
 };
 
@@ -77,7 +79,7 @@ export class Vehicle {
   constructor(type, x, z, yaw = 0, opts = {}) {
     this.id = opts.id || ('v' + (VID++)); this.type = type; this.def = VTYPES[type];
     this.color = opts.color || this.def.color;
-    const m = (this.def.style ? buildBike(this.def.style, this.color) : null) || carModel(type, this.def, this.color) || buildModel(this.def, this.color); this.model = m; G.scene.add(m.g);
+    const m = (this.def.kind === 'air' ? buildPlane(this.color) : null) || (this.def.style ? buildBike(this.def.style, this.color) : null) || carModel(type, this.def, this.color) || buildModel(this.def, this.color); this.model = m; G.scene.add(m.g);
     this.pos = new THREE.Vector3(x, G.world.height(x, z), z); this.yaw = yaw; this.speed = 0; this.steer = 0; this.pitch = 0; this.roll = 0;
     this.seats = new Array(this.def.seats).fill(null); this.health = 100; this.owner = opts.owner || null; this.tag = opts.tag || null;
     this.lightsOn = false; this.headlight = null; this.netT = null; this.persist = opts.persist ?? true;
@@ -86,9 +88,9 @@ export class Vehicle {
   get driver() { return this.seats[0]; }
   freeSeat(pref = 0) { if (this.seats[pref] == null) return pref; return this.seats.findIndex(s => s == null); }
   seatPos(i) {
-    const d = this.def, side = d.kind === 'bike' ? 0 : (i % 2 === 0 ? -0.42 : 0.42) * d.wid, back = d.kind === 'bike' ? (i ? -0.55 : -0.05) : (i < 2 ? 0.05 : -0.95) * (d.kind === 'truck' ? 0 : 1) + (d.kind === 'truck' ? d.len * 0.36 : 0);
+    const d = this.def, side = d.kind === 'air' ? (i % 2 === 0 ? -0.26 : 0.26) : d.kind === 'bike' ? 0 : (i % 2 === 0 ? -0.42 : 0.42) * d.wid, back = d.kind === 'air' ? (i < 2 ? 0.75 : -0.25) : d.kind === 'bike' ? (i ? -0.55 : -0.05) : (i < 2 ? 0.05 : -0.95) * (d.kind === 'truck' ? 0 : 1) + (d.kind === 'truck' ? d.len * 0.36 : 0);
     const lx = side, lz = back, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    return new THREE.Vector3(this.pos.x + lx * c + lz * s, this.pos.y + (d.kind === 'bike' ? 0.45 : d.kind === 'truck' ? 1.1 : 0.15), this.pos.z - lx * s + lz * c);
+    return new THREE.Vector3(this.pos.x + lx * c + lz * s, this.pos.y + (d.kind === 'bike' ? 0.45 : d.kind === 'truck' ? 1.1 : d.kind === 'air' ? 1.0 : 0.15), this.pos.z - lx * s + lz * c);
   }
   drive(dt, inp) {
     // throttle/brake from keyboard axis, touch stick or gamepad triggers
@@ -96,10 +98,11 @@ export class Vehicle {
     if (p) { if (p.rt > 0.05 || p.lt > 0.05) thr = p.rt - p.lt; }
     const hb = inp.key('handbrake');
     if (inp.pressed('horn')) Audio.horn();
-    this.input = { thr, st, hb };
+    this.input = { thr, st, hb, up: inp.key('run') || (p && p.b?.[4]), dn: inp.key('crouch') || (p && p.b?.[5]) };
   }
   physics(dt) {
     const d = this.def, inp = this.input || { thr: 0, st: 0, hb: false };
+    if (d.kind === 'air') { flyPlane(this, dt); if (this.driver === G.localId) Audio.setEngine(true, (this.thrK || 0) * 0.8 + 0.2, 1); return; }
     if (this.wrecked) { this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 10 * dt); this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt; return this.settle(dt); }
     if (!this.driver && !this.ai) { // nobody driving: brake to a stop (no ghost-riding bikes)
       inp.thr = 0; inp.st = 0; this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 14 * dt);
