@@ -60,6 +60,11 @@ for (const p of OUTER_POIS) {
 }
 
 const LAKE = { x0: -3480, x1: -2520, z0: -1380, z1: 1380 };
+// Naya Mahanagar skyline: supertall glass landmarks (stepped needle, twin sails, crown tower, slim spire)
+export const LANDMARKS = [
+  { x: 2460, z: -2460, kind: 'needle', h: 420, w: 44 }, { x: 3540, z: -2460, kind: 'twin', h: 250, w: 30 },
+  { x: 2460, z: -3540, kind: 'crown', h: 300, w: 40 }, { x: 3540, z: -3540, kind: 'spire', h: 340, w: 32 }, { x: 3000, z: -4140, kind: 'needle', h: 280, w: 36 },
+];
 export const inLake = (x, z) => x > LAKE.x0 && x < LAKE.x1 && z > LAKE.z0 && z < LAKE.z1;
 const nearGL = (v, pad) => GL.some(l => Math.abs(l - v) < pad);
 
@@ -188,7 +193,16 @@ export class Outer {
     const W = this.w, Geo = this.Geo, wall = new Geo(), brick = new Geo(), det = new Geo(), lane = new Geo(), glass = new Geo(), r = rng(i * 7919 + j * 104729 + 13);
     const addCol = (a, b, cc, d, h) => { if (first) c.cols.push(W.addCollider(a, b, cc, d, h)); };
     const trees = [];
-    const reservedOuter = (x, z, pad) => OUTER_POIS.some(p => Math.abs(x - p.x) < p.w / 2 + pad && Math.abs(z - p.z) < p.d / 2 + pad);
+    const reservedOuter = (x, z, pad) => OUTER_POIS.some(p => Math.abs(x - p.x) < p.w / 2 + pad && Math.abs(z - p.z) < p.d / 2 + pad) || LANDMARKS.some(L => Math.abs(x - L.x) < L.w * 1.1 + pad && Math.abs(z - L.z) < L.w * 1.1 + pad);
+    for (const L of LANDMARKS) if (L.x >= x0 && L.x < x1 && L.z >= z0 && L.z < z1) {
+      const g0 = W.height(L.x, L.z), col = L.kind === 'twin' ? '#7d97ad' : L.kind === 'crown' ? '#a8b8c6' : '#8ea6ba';
+      const seg = (cx, cz, w, d, y, h) => { glass.walls(cx, g0 + y, cz, w, h, d, C(col), 3, 4); det.box(cx, g0 + y + h + 0.4, cz, w + 0.8, 0.8, d + 0.8, C('#c8ccd0')); };
+      if (L.kind === 'needle') { let y = 0, w = L.w; const steps = 7; for (let k = 0; k < steps; k++) { const h = L.h * (k === 0 ? 0.24 : 0.12); seg(L.x, L.z, w, w * (k % 2 ? 0.8 : 1), y, h); y += h; w *= 0.8; } det.box(L.x, g0 + y + 45, L.z, 1.4, 90, 1.4, C('#d8dce0')); }
+      else if (L.kind === 'twin') { for (const s2 of [-1, 1]) { let y = 0, w = L.w; for (let k = 0; k < 4; k++) { const h = L.h * 0.25; seg(L.x + s2 * L.w * 0.75, L.z, w, L.w * 0.7, y, h); y += h; w *= 0.85; } } det.box(L.x, g0 + L.h * 0.62, L.z, L.w * 0.8, 8, 6, C('#c8ccd0')); }
+      else if (L.kind === 'crown') { seg(L.x, L.z, L.w, L.w, 0, L.h * 0.85); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; det.box(L.x + Math.cos(a) * L.w * 0.42, g0 + L.h * 0.92, L.z + Math.sin(a) * L.w * 0.42, 3, L.h * 0.14, 3, C('#d8c890')); } }
+      else { let y = 0, w = L.w; for (let k = 0; k < 10; k++) { const h = L.h * 0.08; seg(L.x, L.z, w, w, y, h); y += h; w *= 0.93; } det.box(L.x, g0 + y + 70, L.z, 2, 140, 2, C('#e0e0e0')); }
+      addCol(L.x - L.w * (L.kind === 'twin' ? 1.2 : 0.5), L.z - L.w * 0.5, L.x + L.w * (L.kind === 'twin' ? 1.2 : 0.5), L.z + L.w * 0.5, L.h);
+    }
     // local streets (visual) in built-up districts, every 120 m
     const dCenter = districtAt((x0 + x1) / 2, (z0 + z1) / 2);
     for (let gx = Math.ceil(x0 / 120) * 120; gx < x1; gx += 120) for (let gz = Math.ceil(z0 / 120) * 120; gz < z1; gz += 120) {

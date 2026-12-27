@@ -241,6 +241,10 @@ function setupWorldInteractables() {
     local: true, inVehicle: false,
     act: (a) => { const v = nearestVehicle(a); if (!v) return; if (G.isHost) G.vehicleEnter(a, v, v.freeSeat(0)); else G.net.send({ t: 'enterVeh', id: v.id }); } });
   Interact.add({ owner: 'world', x: POI.lab.entrance.x, z: POI.lab.entrance.z, r: 3.5, label: 'Gun shop: buy weapons, ammo & armour', local: true, act: () => UI.open('gunshop') });
+  // food: eat to heal (and a small boost); every place has its own menu
+  for (const [k, food, price, hp] of [['teashop', 'Chiya + sel roti', 40, 25], ['cafe', 'Momo plate', 120, 50], ['dhaba', 'Dal bhat tarkari', 180, 100], ['bazaar', 'Chatpate + lassi', 80, 35], ['market', 'Samosa + jeri', 60, 30], ['bar', 'Sekuwa + tongba', 220, 70]]) {
+    const e = POI[k]?.entrance || POI[k]; if (!e) continue;
+    Interact.add({ owner: 'world', x: e.x - 2.5, z: e.z, r: 3, label: `Eat ${food} (Rs ${price}, +${hp} HP)`, local: true, act: (a) => { const me = local(); if (G.profile.money < price) return G.events.emit('toast', 'Not enough money'); G.profile.money -= price; Combat.ensure(me); me.hp = Math.min(100, (me.hp ?? 100) + hp); me.gesture = 'drink'; me.gestureT = 2.5; Audio.success(); G.events.emit('toast', `Ate ${food}. +${hp} HP`); } }); }
   for (const [k, shop, label] of [['market', 'nepali', 'Dhaka & Daura Bhandar: Nepali clothes'], ['mall', 'retro', 'Old City Tailors: American & British retro']]) {
     const e = POI[k].entrance || POI[k]; Interact.add({ owner: 'world', x: e.x + 2.5, z: e.z, r: 3.2, label, local: true, act: () => UI.open('tailor_' + shop) }); }
   Interact.add({ owner: 'world', x: POI.hospital.entrance.x, z: POI.hospital.entrance.z, r: 3, label: 'Hospital: heal (Rs 100)', local: true, act: (a) => { if (G.profile.money < 100) return UI.toast('Not enough money'); G.profile.money -= 100; a.hp = 100; if (!G.isHost) G.net?.send({ t: 'buyMed' }); UI.toast('Healed'); } });
