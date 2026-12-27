@@ -239,6 +239,7 @@ export const Combat = {
       if ((wantReload || (a.clip[a.weapon] === 0 && (A.ammo[a.weapon] || 0) > 0)) && a.reloadT <= 0 && a.clip[a.weapon] < w.mag && (A.ammo[a.weapon] || 0) > 0) { a.reloadT = w.mag > 10 ? 1.6 : 1.1; Audio.click(); this.reloading = a.weapon; }
     }
     if (this.aiming) a.yaw = G.camera ? Math.atan2(-(G.camera.getWorldDirection(tmp).x), -tmp.z) + Math.PI : a.yaw;
+    if (!this.aiming) this._wasAiming = false;
     if (this.aiming || this.fireHold > 0) this.assist(dt, a, w);
     const want = w.auto ? fireHeld : firePressed;
     if (want && a.fireCd <= 0 && a.reloadT <= 0) {
@@ -253,11 +254,12 @@ export const Combat = {
   // aim assist: controller / touch (or setting) nudges the camera onto the nearest enemy near the crosshair
   assist(dt, a, w) {
     const mode = G.settings.aimAssist ?? 'auto'; if (mode === 'off') return;
+    const snap = this.aiming && !this._wasAiming; this._wasAiming = this.aiming;   // GTA-style: pressing aim locks onto the nearest threat near the crosshair
     const device = Input.lastDevice, mouse = device === 'keyboard';
-    const cam = G.camera, f = cam.getWorldDirection(tmp).clone(); let best = null, bd = device === 'touch' ? 0.35 : mouse ? 0.12 : 0.2;
+    const cam = G.camera, f = cam.getWorldDirection(tmp).clone(); let best = null, bd = snap ? 0.6 : device === 'touch' ? 0.35 : mouse ? 0.12 : 0.2;
     for (const e of this.enemies) { if (!e.hostile && !e.passive) continue; if (e.dead) continue; const to = eye(e.pos, 1.25).sub(cam.position), d = to.length(); if (d > (w.range || 30)) continue; to.divideScalar(d); const ang = Math.acos(clamp(to.dot(f), -1, 1)); if (ang < bd) { bd = ang; best = to; } }
     if (!best) return;
-    const k = Math.min(1, dt * (device === 'touch' ? 8 : mouse ? (this.aiming ? 5 : 2) : 5));
+    const k = snap ? 0.92 : Math.min(1, dt * (device === 'touch' ? 8 : mouse ? (this.aiming ? 5 : 2) : 5));
     const Cam = G.Cam; const wantYaw = Math.atan2(-best.x, -best.z), wantPitch = -Math.asin(clamp(best.y, -1, 1));
     Cam.yaw += angDiff(Cam.yaw, wantYaw) * k; Cam.pitch += (wantPitch - Cam.pitch) * k * 0.7;
   },

@@ -41,7 +41,11 @@ export class Actor {
     if (tgt > 0) { const want = Math.atan2(dx, dz); this.yaw += angDiff(this.yaw, want) * Math.min(1, dt * 12); }
     const l = Math.hypot(dx, dz) || 1;
     this.pos.x += (dx / l) * this.speed * dt; this.pos.z += (dz / l) * this.speed * dt;
+    const bx = this.pos.x, bz = this.pos.z;
     G.world.collide(this.pos, 0.35, this.pos.y + 0.3);
+    // trying to walk but pinned (corner / inside a collider): pop out to the nearest free spot
+    if (tgt > 0 && Math.hypot(this.pos.x - bx, this.pos.z - bz) > (this.speed * dt) * 0.85) this.pinT = (this.pinT || 0) + dt; else this.pinT = Math.max(0, (this.pinT || 0) - dt);
+    if (this.pinT > 1.2) { this.pinT = 0; const f = G.world.freeSpot(this.pos.x, this.pos.z, 0.45); this.pos.x = f.x; this.pos.z = f.z; }
     // gravity / ground
     const gy = G.world.height(this.pos.x, this.pos.z);
     this.vy -= 22 * dt; this.pos.y += this.vy * dt;
@@ -65,6 +69,7 @@ export class Actor {
     if (this.downT > 0 && !this.vehicle) { this.state = 'down'; this.speed = 0; }
     this.landK = Math.max(0, this.landK - dt * 4);
     const fid = (this.control === 'ai' && this.state === 'idle' && !this.task) ? this.def.idle : null;
+    if (this.model.hat) this.model.hat.visible = !(this.vehicle && this.vehicle.def.kind === 'car' && this.vehicle.def.hgt < 1.6); // a tall topi would poke through a low roof
     this.model.animate(dt, this.interacting > 0 ? 'interact' : this.state, this.vehicle ? 0 : this.speed, { pose: this.pose, gesture: (this.gestureT = Math.max(0, (this.gestureT || 0) - dt)) > 0 ? this.gesture : null, ground: !this.vehicle && G.actors?.[G.localId] && G.actors[G.localId].pos.distanceToSquared(this.pos) < 2000 ? G.world.height : null, steer: this.vehicle?.steer, landK: this.landK, fidget: fid, talk: this.talking, photo: this.photo, headPitch: this.headPitch, aim: (this.aimK || 0) > 0.25 && !this.vehicle && !(this.downT > 0), gun: this.weapon, firing: (this.shootT || 0) > 0, reload: this === G.actors[G.localId] && Combat.reloading === this.weapon && this.reloadT > 0, melee: this.slapT > 0 && /fists|lathi/.test(this.weapon || 'fists') ? 1 : 0, meleeAlt: (this.meleeN || 0) % 2, revive: this.reviving, aimPitch: this === G.actors[G.localId] ? -Cam.pitch * 0.9 + 0.05 : (this.aimPitch || 0), slap: this.slapT > 0 ? 1 - this.slapT / 0.45 : 0, hit: this.hitT > 0 ? 1 - this.hitT / 0.5 : 0 });
     this.shootT = Math.max(0, (this.shootT || 0) - dt); this.slapT = Math.max(0, (this.slapT || 0) - dt); this.hitT = Math.max(0, (this.hitT || 0) - dt);
     this.interacting = Math.max(0, this.interacting - dt);

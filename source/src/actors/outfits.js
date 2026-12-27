@@ -179,7 +179,9 @@ function hideHairMat(hm) {
   }; hmat.customProgramCacheKey = () => 'hairhide'; hmat.needsUpdate = true;
 }
 function buildHat(kind, ref, hi, hairMesh, frontBind) {
-  const toHead = (mesh, i, out) => bindPos(mesh, i, out).applyMatrix4(ref.skeleton.boneInverses[hi]);
+  // each skinned mesh can carry its own skeleton copy with its own bind matrices: use that mesh's Head inverse
+  const invOf = new Map(); const headInv = (mesh) => { if (!invOf.has(mesh)) { const k = mesh.skeleton.bones.findIndex(b => strip(b.name) === 'Head'); invOf.set(mesh, mesh.skeleton.boneInverses[k >= 0 ? k : hi]); } return invOf.get(mesh); };
+  const toHead = (mesh, i, out) => bindPos(mesh, i, out).applyMatrix4(headInv(mesh));
   const up = new THREE.Vector3(0, 1, 0).transformDirection(M4.copy(ref.skeleton.boneInverses[hi]));
   const fH = frontBind.clone().transformDirection(M4.copy(ref.skeleton.boneInverses[hi])); fH.addScaledVector(up, -fH.dot(up)).normalize();
   const sd = new THREE.Vector3().crossVectors(up, fH).normalize();
@@ -195,7 +197,7 @@ function buildHat(kind, ref, hi, hairMesh, frontBind) {
     for (let i = 0; i < cnt; i++) { const p = toHead(hairMesh.o, i, new THREE.Vector3()); const t = p.dot(up); if (t < lo + 0.06) continue; V.copy(p).sub(hc).addScaledVector(up, -V.copy(p).sub(hc).dot(up)); if (V.length() > 0.15) continue; pts.push(p); }
   }
   if (pts.length < 50) { console.warn('[hat] too few head points', pts.length); return; }
-  let tmax = -1e9, tmin = 1e9; for (const p of pts) { const t = p.dot(up); tmax = Math.max(tmax, t); tmin = Math.min(tmin, t); }
+  let tmax = -1e9, tmin = 1e9; for (let i = 0; i < nBody; i++) { const t = pts[i].dot(up); tmax = Math.max(tmax, t); tmin = Math.min(tmin, t); }   // the skull, not the hair volume
   const L = tmax - tmin;                      // head height in bone units (~0.23 m)
   const unit = L / 0.23;
   const ringH = tmax - (kind === 'dhaka' ? 0.068 : 0.05) * unit, slab = 0.012 * unit, N = 40;
@@ -240,7 +242,7 @@ function buildHat(kind, ref, hi, hairMesh, frontBind) {
   let hairGeo = null;
   if (hairMesh?.o.isSkinnedMesh && kind === 'dhaka') {
     const hm = hairMesh.o; hairGeo = hm.geometry.clone(); const cnt = hairGeo.attributes.position.count, hide = new Float32Array(cnt);
-    for (let i = 0; i < cnt; i++) { const p = toHead(hm, i, V); const t = p.dot(up); V2.copy(p).sub(cen); const fw = V2.dot(fH); if (t > ringH - 0.004 * unit || (fw > 0.02 * unit && t > ringH - 0.09 * unit)) hide[i] = 1; }
+    for (let i = 0; i < cnt; i++) { const p = toHead(hm, i, V); const t = p.dot(up); V2.copy(p).sub(cen); const fw = V2.dot(fH); if (t > ringH + 0.005 * unit || (fw > 0.03 * unit && t > ringH - 0.1 * unit)) hide[i] = 1; }
     hairGeo.setAttribute('aHide', new THREE.BufferAttribute(hide, 1));
   }
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); geo.setIndex(I); geo.computeVertexNormals();

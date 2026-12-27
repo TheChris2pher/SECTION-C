@@ -90,9 +90,9 @@ export class Vehicle {
   get driver() { return this.seats[0]; }
   freeSeat(pref = 0) { if (this.seats[pref] == null) return pref; return this.seats.findIndex(s => s == null); }
   seatPos(i) {
-    const d = this.def, side = d.kind === 'boat' ? (i % 2 === 0 ? 0.45 : -0.5) : d.kind === 'air' ? (i % 2 === 0 ? -0.26 : 0.26) : d.kind === 'bike' ? 0 : (i % 2 === 0 ? -0.42 : 0.42) * d.wid, back = d.kind === 'boat' ? (i < 2 ? -0.9 : -2.0) : d.kind === 'air' ? (i < 2 ? 0.75 : -0.25) : d.kind === 'bike' ? (i ? -0.55 : -0.05) : (i < 2 ? 0.05 : -0.95) * (d.kind === 'truck' ? 0 : 1) + (d.kind === 'truck' ? d.len * 0.36 : 0);
+    const d = this.def, side = d.kind === 'boat' ? (i % 2 === 0 ? 0.45 : -0.5) : d.kind === 'air' ? (i % 2 === 0 ? -0.26 : 0.26) : d.kind === 'bike' ? 0 : (i % 2 === 0 ? -1 : 1) * (d.kind === 'truck' ? 0.42 * d.wid : Math.min(0.37, 0.2 * d.wid)), back = d.kind === 'boat' ? (i < 2 ? -0.9 : -2.0) : d.kind === 'air' ? (i < 2 ? 0.75 : -0.25) : d.kind === 'bike' ? (i ? -0.55 : -0.05) : (i < 2 ? 0.1 : -0.75) * (d.kind === 'truck' ? 0 : 1) * Math.min(1, d.len / 4.4) + (d.kind === 'truck' ? d.len * 0.36 : 0);
     const lx = side, lz = back, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    return new THREE.Vector3(this.pos.x + lx * c + lz * s, this.pos.y + (d.kind === 'bike' ? 0.45 : d.kind === 'truck' ? 1.1 : d.kind === 'air' ? 1.0 : d.kind === 'boat' ? 0.75 : 0.15), this.pos.z - lx * s + lz * c);
+    return new THREE.Vector3(this.pos.x + lx * c + lz * s, this.pos.y + (d.kind === 'bike' ? 0.45 : d.kind === 'truck' ? 1.1 : d.kind === 'air' ? 1.0 : d.kind === 'boat' ? 0.75 : d.kind === 'car' ? -0.12 : 0.15), this.pos.z - lx * s + lz * c);
   }
   drive(dt, inp) {
     // throttle/brake from keyboard axis, touch stick or gamepad triggers
@@ -138,6 +138,9 @@ export class Vehicle {
       this.speed *= -0.25;
     }
     this.pos.x = probe.x; this.pos.z = probe.z;
+    // wedged against a wall with the throttle down: after a moment, slide out to the nearest clear spot
+    if (this.driver && Math.abs(inp.thr) > 0.3 && Math.abs(this.speed) < 1.5 && hit) this.stuckT = (this.stuckT || 0) + dt; else this.stuckT = Math.max(0, (this.stuckT || 0) - dt * 2);
+    if (this.stuckT > 1.4) { this.stuckT = 0; const f = G.world.freeSpot(this.pos.x - fx * 1.5, this.pos.z - fz * 1.5, d.wid * 0.7); this.pos.x = f.x; this.pos.z = f.z; this.speed = 0; }
     const gy = G.world.height(this.pos.x, this.pos.z), gf = G.world.height(this.pos.x + fx * 2, this.pos.z + fz * 2), gb = G.world.height(this.pos.x - fx * 2, this.pos.z - fz * 2);
     this.pos.y = lerp(this.pos.y, gy, Math.min(1, dt * 12));
     this.pitch = lerp(this.pitch, Math.atan2(gb - gf, 4), dt * 6);
