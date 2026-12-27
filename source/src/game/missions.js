@@ -499,7 +499,7 @@ export class MissionSystem {
     this.fails = 0;
     if (m.give) for (const [w, n] of Object.entries(m.give)) { Combat.give(w, n); G.net?.broadcast({ t: 'giveW', w, n }); }
     try { m.pre && m.pre(this.c); } catch (e) { console.error(e); }
-    this.titled = false; G.events.emit('missionStart', m); G.net?.broadcast({ t: 'mstart', id }); Audio.success();
+    this.titled = false; G.street?.clear(); G.events.emit('missionStart', m); G.net?.broadcast({ t: 'mstart', id }); Audio.success();
     if (m.steps[0]?.t !== 'scene') { this.titled = true; G.events.emit('missionTitle', { title: m.title, sub: m.side ? 'SIDE JOB' : `CHAPTER ${m.ch}` }); }
     this.runStep();
   }
@@ -596,7 +596,8 @@ export class MissionSystem {
   }
   remoteUIResult(fromId, ok, idx) { const p = this.pendingUI; if (!p || p.who !== fromId) return; if (p.kind === 'choice') this.applyChoice(p.s, idx); this.pendingUI = null; p.cb(ok); }
   // HUD / network view of the current objective (per role, so split jobs show each player their own part)
-  view() {
+  view() { const v = this._view(); if (G.street) v.markers = [...(v.markers || []), ...G.street.markers()]; return v; }
+  _view() {
     if (!this.active) { const n = this.nextMain(); return { title: null, text: n ? `Next: ${n.title} — go to ${placeName(n.start)}` : 'Mahanagar is yours. Free roam & side jobs.', markers: this.available().map(m => ({ ...point(m.start, false), side: !!m.side })) }; }
     const h = this.h || {}; const live = h.live ? h.live() : h.markers || [];
     return { title: this.active.title, ch: this.active.ch, text: h.text || '', progress: h.progress ?? null, timer: h.timer ?? null, markers: live.map(p => ({ x: p.x, z: p.z })), step: this.stepIdx + 1, steps: this.active.steps.length, split: h.roleView ? h.roleView() : null, kind: this.active.kind || null };

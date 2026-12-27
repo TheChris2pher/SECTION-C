@@ -577,6 +577,7 @@ export const Combat = {
   },
   enemyAI(dt, e) {
     if (e.dead) { e.deadT += dt; e.speed = 0; return; }
+    if (e.script) { e.script(dt, e); return; }   // scripted street-life roles (thief, brawler, police chaser)
     if (e.surrender) { e.speed = 0; return; }
     const W = WEAPONS[e.weapon];
     // targets: protagonists that are up

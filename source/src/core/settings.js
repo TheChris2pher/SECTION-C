@@ -8,10 +8,10 @@ export const DEFAULT_BINDS = {
 };
 
 export const PRESETS = {
-  low:    { shadows: false, shadowSize: 1024, pixelRatio: 0.6, viewDist: 450, npcs: 18, traffic: 12, trees: 0.4, post: false, ao: false },
-  medium: { shadows: true,  shadowSize: 1024, pixelRatio: 0.85, viewDist: 700, npcs: 34, traffic: 20, trees: 0.7, post: true, ao: false },
-  high:   { shadows: true,  shadowSize: 2048, pixelRatio: 1.0, viewDist: 1000, npcs: 50, traffic: 28, trees: 1, post: true, ao: false },
-  ultra:  { shadows: true,  shadowSize: 4096, pixelRatio: 1.25, viewDist: 1500, npcs: 70, traffic: 36, trees: 1, post: true, ao: true },
+  low:    { shadows: false, shadowSize: 1024, pixelRatio: 0.6, viewDist: 450, npcs: 24, traffic: 14, trees: 0.4, post: false, ao: false },
+  medium: { shadows: true,  shadowSize: 1024, pixelRatio: 0.85, viewDist: 700, npcs: 46, traffic: 24, trees: 0.7, post: true, ao: false },
+  high:   { shadows: true,  shadowSize: 2048, pixelRatio: 1.0, viewDist: 1000, npcs: 70, traffic: 34, trees: 1, post: true, ao: false },
+  ultra:  { shadows: true,  shadowSize: 4096, pixelRatio: 1.25, viewDist: 1500, npcs: 95, traffic: 44, trees: 1, post: true, ao: true },
 };
 
 export function recommendPreset() {

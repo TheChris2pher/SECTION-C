@@ -17,6 +17,7 @@ import { Vehicle, Traffic, VTYPES } from './vehicles/vehicles.js';
 import { Interact } from './game/interaction.js';
 import { Dialogue } from './game/dialogue.js';
 import { Cutscene } from './game/cutscene.js';
+import { StreetLife } from './game/streetlife.js';
 import { MissionSystem, point } from './game/missions.js';
 import { Route } from './game/route.js';
 import { Realism } from './world/realism.js';
@@ -51,7 +52,7 @@ async function boot() {
   UI.loading('Building the city of Mahanagar…', 0.2); await frame();
   G.world = new World(1337).build(G.scene);
   UI.loading('Lighting the valley…', 0.6); await frame();
-  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; G.Dialogue = Dialogue; G.Cutscene = Cutscene; Banter.init();
+  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; G.Dialogue = Dialogue; G.Cutscene = Cutscene; G.street = StreetLife; Banter.init();
   UI.loading('Loading real-sky lighting and 3D people…', 0.7); await frame(); await Promise.all([loadHumanAssets(), loadModels()]); Realism.init(r, G.scene); G.Realism = Realism; G.sky.sun.shadow.mapSize.set(G.settings.shadowSize, G.settings.shadowSize);
   G.campaign = newCampaign(); G.campaign.time = 17 * 60 + 30; // menu backdrop at golden hour
   UI.loading('Starting traffic and people…', 0.8); await frame();
@@ -444,7 +445,7 @@ function update(dt) {
       v.sync(); v.setLights(G.sky.dayFactor() < 0.5); v.model.g.visible = v.pos.distanceTo(me.pos) < G.settings.viewDist * 0.7;
     }
     for (const v of G.missionVehicles || []) { if (G.isHost) v.physics(dt); v.sync(); }
-    if (G.isHost) { Cutscene.update(dt); Dialogue.update(dt); G.missions.update(dt); }
+    if (G.isHost) { Cutscene.update(dt); Dialogue.update(dt); G.missions.update(dt); StreetLife.update(dt); }
     if (!G.isHost) for (const n of G.npcs.named.values()) if (n.netT) { const k = Math.min(1, dt * 8); n.pos.x = lerp(n.pos.x, n.netT.x, k); n.pos.z = lerp(n.pos.z, n.netT.z, k); n.pos.y = G.world.height(n.pos.x, n.pos.z); n.yaw = n.netT.yaw; n.state = n.netT.st; n.speed = n.netT.sp; }
     G.world.outer?.update(Object.values(G.actors).map(a => a.pos));
     G.traffic.update(dt, me.pos); G.npcs.update(dt, me.pos);

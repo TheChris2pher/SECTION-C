@@ -313,9 +313,10 @@ export const UI = {
   scr_phone() {
     const el = this.push(this.screen(`<h2>📱 Phone</h2><div class="menu">
       <button data-a="garage" class="primary">🚗 My vehicles / garage (K)</button>
-      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button><button data-a="empire">Empire Board</button>
+      ${G.isHost ? '<button data-a="regroup">Call the team to me</button>' : ''}${local()?.vehicle ? '<button data-a="unstuck">Vehicle stuck? Put it back on the road</button>' : ''}<button data-a="map">Map & GPS</button><button data-a="journal">Journal</button><button data-a="empire">Empire Board</button>${G.isHost ? '<button data-a="bounties">🎯 Bounties</button>' : ''}
       <button data-a="cam">Camera: ${Cam.mode === 'third' ? 'Third-person' : 'First-person'}</button><button data-a="back">Close</button></div>`));
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; Audio.ui();
+      if (b.dataset.a === 'bounties') { this.pop(); return this.open('bounties'); }
       if (b.dataset.v) { G.spawnOwnedVehicle(b.dataset.v); this.pop(); }
       if (b.dataset.sig) { G.spawnOwnedVehicle(null, G.localId, true); this.pop(); }
       const a = b.dataset.a; if (a === 'back') this.pop();
@@ -359,6 +360,15 @@ export const UI = {
       <span>Old Mahanagar coins</span><span>${p.collectibles.length} / 20</span><span>Photos</span><span>${p.photos.length} / ${G.world.photoSpots.length} ${p.photos.map(x => `<span class="tag">${esc(x)}</span>`).join(' ')}</span>
       <span>Weapons</span><span>${Combat.owned().map(w => `<span class="tag">${WEAPONS[w].name}${WEAPONS[w].mag ? ' ' + (Combat.arms().ammo[w] || 0) : ''}</span>`).join(' ')}</span><span>Turf</span><span>${(G.campaign.turf || []).length} areas</span><span>Outfits</span><span>Change at the wardrobe in any home</span><span>Play time</span><span>${Math.floor(p.playMinutes / 60)}h ${p.playMinutes % 60}m</span></div><button data-b style="margin-top:1em">Back</button>`));
     $('[data-b]', el).onclick = () => this.pop();
+  },
+  scr_bounties() {
+    const S = G.street, list = S.boardList(), cur = S.activeBounty;
+    const el = this.push(this.screen(`<h2>🎯 Bounties</h2><p class="dim small">Wanted people around Mahanagar. Find them at the last-seen spot and take them down (no wanted level for this).</p>
+      ${cur ? `<p>Current: <b>${cur.name}</b> — ${cur.crime}. Reward Rs ${cur.reward}. <button data-x>Drop it</button></p>` : ''}
+      <div class="menu">${list.map((b, i) => `<button data-i="${i}" ${cur ? 'disabled' : ''}><b>${b.name}</b> — ${b.crime}<br><span class="dim small">Last seen: ${G.POI?.[b.spot]?.name || b.spot} · ${b.armed ? 'armed (' + b.armed + ')' : b.runner ? 'runs fast' : 'unarmed'} · Rs ${b.reward}</span></button>`).join('') || '<p>No bounties right now. Check back later.</p>'}<button data-b>Back</button></div>`));
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.b != null) return this.pop();
+      if (b.dataset.x != null) { S.activeBounty = null; this.pop(); return this.open('bounties'); }
+      if (b.dataset.i != null) { S.takeBounty(list[+b.dataset.i]); this.pop(); } });
   },
   scr_wardrobe() { return this.scr_tailor(null); },
   scr_tailor_nepali() { return this.scr_tailor('nepali'); },
