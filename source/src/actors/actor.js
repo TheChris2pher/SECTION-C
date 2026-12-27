@@ -22,8 +22,9 @@ export class Actor {
     this.tag = labelSprite(this.def.short, this.def.color, 0.45); this.tag.position.y = 2.3; this.model.root.add(this.tag);
   }
   buildModel(scene) {
-    const o = OUTFITS[G.profile?.chars?.[this.id]?.outfit || 0] || OUTFITS[0];
-    const look = { ...this.def.look, ...(o.coatColor ? { coatColor: o.coatColor } : {}), ...(o.shirt ? { shirt: o.shirt } : {}) };
+    // remote players tell us what they wear (outfitIdx); our own characters use the save
+    const o = OUTFITS[this.outfitIdx ?? G.profile?.chars?.[this.id]?.outfit ?? 0] || OUTFITS[0];
+    const look = { ...this.def.look, outfit: o.outfit || this.def.look.outfit, ...(o.coat ? { outfitCoat: o.coat } : {}) };
     if (this.model) scene.remove(this.model.root);
     this.model = realHumansReady() && G.settings.realChars !== false ? new RealHuman(look) : new Human(look, 'high'); scene.add(this.model.root);
     if (this.tag) this.model.root.add(this.tag);

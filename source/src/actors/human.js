@@ -195,6 +195,9 @@ export function randomAppearance(r) {
     skin: r.pick(skins), shirt: r.pick(shirts), pants: female && r() < 0.5 ? r.pick(['#a02a5a', '#e0c040', '#2a8a8a', '#8a2a2a']) : r.pick(pants), shoes: r.pick(['#222', '#5a3a2a', '#ddd']),
     hair: r.pick(['#111', '#1a1410', '#2a1e14', '#555']), hairStyle: female ? 'long' : r.pick(['short', 'short', 'messy', 'side', 'buzz']),
     meters: female ? 1.64 : 1.75, /* same height for everyone */ build: female ? 0.88 : 0.95 + r() * 0.15, muscle: r() * 0.5, fat: r() * 0.6,
+    // many people in Nepali dress: daura suruwal (with or without coat), kurta; women in kurta suruwal or sari
+    outfit: female ? (r() < 0.45 ? r.pick(['f_kurta', 'f_kurta', 'sari']) : null) : (r() < 0.4 ? r.pick(['daura', 'daura_nc', 'kurta', 'kurta_vest', 'daura']) : null),
+    outfitCoat: r.pick(['#2c2c33', '#3d2a1e', '#1f2a44', '#3a3a30', '#4a4038']), outfitInner: female ? r.pick(['#b0204a', '#d8a020', '#2a7a6a', '#7a2a8a', '#c85a20', '#2a4aa0']) : null,
     topi: !female && r() < 0.18 ? r.pick(['#a03a3a', '#3a3a8a', '#8a6a3a']) : null, shortSleeve: r() < 0.4, beard: !female && r() < 0.12, stubble: !female && r() < 0.3,
   };
 }

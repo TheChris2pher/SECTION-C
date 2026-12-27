@@ -97,11 +97,12 @@ export const Cutscene = {
     x.fillStyle = '#1a1a1a'; x.font = 'bold 22px Georgia'; x.fillText('X', 322, 158);
     const map = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.66), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv), roughness: 0.95 }));
     map.material.map.colorSpace = THREE.SRGBColorSpace; map.rotation.x = -Math.PI / 2; map.rotation.z = 0.08; map.position.y = 0.856; g.add(map);
-    g.position.set(f.x, y, f.z); g.rotation.y = Math.atan2(G.camera.position.x - f.x, G.camera.position.z - f.z);
+    g.position.set(f.x, y, f.z); g.rotation.y = Math.round(Math.atan2(G.camera.position.x - f.x, G.camera.position.z - f.z) / (Math.PI / 2)) * (Math.PI / 2);
+    { const ex = Math.abs(Math.cos(g.rotation.y)) > 0.5 ? 0.78 : 0.48, ez = ex > 0.6 ? 0.48 : 0.78; cur.tableCol = G.world.addCollider(f.x - ex, f.z - ez, f.x + ex, f.z + ez, 0.9, 'cutscene'); }
     g.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } }); G.scene.add(g); cur.tableObj = g; (cur.props ||= []).push(g);
     // everyone gathers round it
     const n = cur.cast.length;
-    cur.cast.forEach((a, i) => { const ang = g.rotation.y + Math.PI + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 2.6) + (n > 2 ? 0 : 0.6); const r = 1.05;
+    cur.cast.forEach((a, i) => { const ang = g.rotation.y + Math.PI + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 2.6) + (n > 2 ? 0 : 0.6); const r = 1.15;
       const p = G.world.freeSpot(f.x + Math.sin(ang) * r, f.z + Math.cos(ang) * r, 0.4); cur.marks[i] = V3(p.x, H(p.x, p.z), p.z); });
     cur.c = V3(f.x, y, f.z);
     // high angle over the map
@@ -232,6 +233,7 @@ export const Cutscene = {
     const cur = this.cur; if (!cur) return; this.cur = null; G.cutscene = null; G.cinematic = false;
     for (const a of [...cur.cast, ...cur.npcs]) a.pose = null;
     for (const o of cur.props || []) G.scene.remove(o);
+    if (cur.tableCol) cur.tableCol.on = false;
     Cam.cine = null; Dialogue.cinema(false); G.events.emit('letterbox', false); G.events.emit('cutscene', false);
     if (!silent) { G.events.emit('fade', 0.35); cur.spec.done?.(); }
   },

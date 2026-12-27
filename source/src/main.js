@@ -109,6 +109,7 @@ export function startSession({ campaign, slot, assignments, names = {} }) {
   G.missions = new MissionSystem(); G.missions.refreshStarts();
   setupWorldInteractables();
   G.running = true; G.inMenu = false; G.paused = false;
+  if (G.net) setTimeout(() => { const msg = { t: 'outfit', char: G.localId, o: G.profile.chars?.[G.localId]?.outfit || 0 }; if (G.isHost) G.net?.broadcast(msg); else G.net?.send(msg); }, 2500);
   G.profile.lastChar = G.localId;
   Audio.init(); Audio.resume();
   UI.startGame();
@@ -236,6 +237,8 @@ function setupWorldInteractables() {
     local: true, inVehicle: false,
     act: (a) => { const v = nearestVehicle(a); if (!v) return; if (G.isHost) G.vehicleEnter(a, v, v.freeSeat(0)); else G.net.send({ t: 'enterVeh', id: v.id }); } });
   Interact.add({ owner: 'world', x: POI.lab.entrance.x, z: POI.lab.entrance.z, r: 3.5, label: 'Gun shop: buy weapons, ammo & armour', local: true, act: () => UI.open('gunshop') });
+  for (const [k, shop, label] of [['market', 'nepali', 'Dhaka & Daura Bhandar: Nepali clothes'], ['mall', 'retro', 'Old City Tailors: American & British retro']]) {
+    const e = POI[k].entrance || POI[k]; Interact.add({ owner: 'world', x: e.x + 2.5, z: e.z, r: 3.2, label, local: true, act: () => UI.open('tailor_' + shop) }); }
   Interact.add({ owner: 'world', x: POI.hospital.entrance.x, z: POI.hospital.entrance.z, r: 3, label: 'Hospital: heal (Rs 100)', local: true, act: (a) => { if (G.profile.money < 100) return UI.toast('Not enough money'); G.profile.money -= 100; a.hp = 100; if (!G.isHost) G.net?.send({ t: 'buyMed' }); UI.toast('Healed'); } });
   // stations inside POIs
   for (const p of Object.values(POI)) for (const s of p.stations || []) {
@@ -336,6 +339,12 @@ function setupNetHandlers() {
     n.on('boom', (d) => Combat.boomFx(d));
     n.on('give', (d) => Combat.giveRemote(d.p));
     n.on('giveW', (d) => Combat.give(d.w, d.n));
+    // outfits: everyone sees what everyone wears (host relays a client's choice to the others)
+    n.on('outfit', (d, p) => { const id = G.isHost ? p?.char : d.char; const a = G.actors[id]; if (!a || id === G.localId) return;
+      if (a.outfitIdx !== d.o) { a.outfitIdx = d.o; a.buildModel(G.scene); }
+      if (G.isHost) { G.net.broadcast({ t: 'outfit', char: id, o: d.o }); // and tell everyone what the rest of us wear (covers a fresh joiner)
+        G.net.broadcast({ t: 'outfit', char: G.localId, o: G.profile.chars[G.localId]?.outfit || 0 });
+        for (const b of Object.values(G.actors)) if (b.control === 'remote' && b.outfitIdx != null && b.id !== id) G.net.broadcast({ t: 'outfit', char: b.id, o: b.outfitIdx }); } });
     n.on('cash', (d) => { G.profile.money += d.n; UI.toast(`+Rs ${d.n}`); });
     n.on('bark', (d) => G.events.emit('bark', d.who, d.text));
     n.on('enemySay', (d) => G.events.emit('enemySay', d.name, d.text));

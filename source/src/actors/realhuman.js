@@ -10,6 +10,7 @@ import manGlb from '../../assets/opt/man.glb';
 import animA from '../../assets/opt/anim_a.glb';
 import animB from '../../assets/opt/anim_b.glb';
 import MX from '../../assets/mixamo_anims.json';
+import { applyOutfit } from './outfits.js';
 import soldierAnims from '../../assets/opt/soldier_anims.glb';
 // realistic MakeHuman-based people (humanforge, CC0 assets) with a Mixamo skeleton, plus the Soldier
 import hKrish from '../../assets/humans_opt/krish.glb';
@@ -281,6 +282,7 @@ export class RealHuman {
     for (const x of meshes) if (x !== body && x !== outfit && x.cy > H * 0.8) this.headMeshes.push(x.o);
     const hairMesh = meshes.filter(x => x.blend && x.cy > H * 0.8).sort((x, y) => y.h - x.h)[0];
     if (look.hairColor && hairMesh && B.kind !== 'soldier') hairMesh.o.material.color = new THREE.Color(look.hairColor);
+    if (look.outfit && B.kind !== 'soldier') { try { applyOutfit(this, look, { body, outfit, meshes, hairMesh }); } catch (e) { console.warn('[outfit]', e); } }
     this.rest = {}; for (const [n, bn] of Object.entries(this.bones)) this.rest[n] = bn.quaternion.clone();
     // headgear on the head bone (police cap, helmet, beanie)
     const hb = this.bones.Head, top = this.bones.HeadTop_End;
@@ -439,6 +441,7 @@ export class RealHuman {
     if (extra.landK && !hf) this.model.position.y -= extra.landK * 0.1;
     if (extra.pose) for (const [n, x, y, z, w = 1] of extra.pose) this.rot(n, x * w, y * w, z * w); // additive acting poses (cutscenes)
     if (hf && extra.ground) this.footIK(extra.ground);
+    if (this.hatSync) this.hatSync();
     // keep the cup in the right hand
     this.cup.visible = state === 'drink' || extra.gesture === 'drink';
     if (this.cup.visible) { const h = this.bones.RightHand; h.updateWorldMatrix(true, false); this.root.updateWorldMatrix(true, false); const p = new THREE.Vector3(); h.getWorldPosition(p); this.root.worldToLocal(p); this.cup.position.copy(p); }

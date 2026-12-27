@@ -360,13 +360,23 @@ export const UI = {
       <span>Weapons</span><span>${Combat.owned().map(w => `<span class="tag">${WEAPONS[w].name}${WEAPONS[w].mag ? ' ' + (Combat.arms().ammo[w] || 0) : ''}</span>`).join(' ')}</span><span>Turf</span><span>${(G.campaign.turf || []).length} areas</span><span>Outfits</span><span>Change at the wardrobe in any home</span><span>Play time</span><span>${Math.floor(p.playMinutes / 60)}h ${p.playMinutes % 60}m</span></div><button data-b style="margin-top:1em">Back</button>`));
     $('[data-b]', el).onclick = () => this.pop();
   },
-  scr_wardrobe() {
+  scr_wardrobe() { return this.scr_tailor(null); },
+  scr_tailor_nepali() { return this.scr_tailor('nepali'); },
+  scr_tailor_retro() { return this.scr_tailor('retro'); },
+  // a clothes shop (shop = 'nepali' | 'retro') or the home wardrobe (shop = null: everything you own)
+  scr_tailor(shop) {
     const id = G.localId, pc = G.profile.chars[id]; G.profile.outfits ||= [];
-    const el = this.push(this.screen(`<h2>Wardrobe — ${CHAR[id].short}</h2><div class="menu">${OUTFITS.map((o, i) => { const own = i === 0 || G.profile.outfits.includes(id + ':' + i); return `<button data-o="${i}">${o.name} ${pc.outfit === i ? '✔' : own ? '' : `— Rs ${o.price}`}</button>`; }).join('')}<button data-b>Back</button></div>`));
+    const own = (i) => i === 0 || G.profile.outfits.includes(id + ':' + i);
+    const list = OUTFITS.map((o, i) => ({ o, i })).filter(({ o, i }) => shop ? o.shop === shop || i === 0 : own(i));
+    const title = shop === 'nepali' ? 'Dhaka & Daura Bhandar — Nepali clothes' : shop === 'retro' ? 'Old City Tailors — American & British retro' : `Wardrobe — ${CHAR[id].short}`;
+    const el = this.push(this.screen(`<h2>${title}</h2><p style="opacity:.75;margin:-4px 0 10px">${shop ? 'Buy it once, wear it any time (home wardrobe too). Your crew sees what you wear.' : 'Change into anything you own.'}</p><div class="menu">${list.map(({ o, i }) => `<button data-o="${i}">${o.name} ${pc.outfit === i ? '✔ wearing' : own(i) ? '' : `— Rs ${o.price}`}</button>`).join('')}<button data-b>Back</button></div>`));
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.b != null) return this.pop(); const i = +b.dataset.o, o = OUTFITS[i], key = id + ':' + i;
-      if (i && !G.profile.outfits.includes(key)) { if (G.profile.money < o.price) return this.toast('Not enough money'); G.profile.money -= o.price; G.profile.outfits.push(key); }
-      pc.outfit = i; local().buildModel(G.scene); saveAll(); Audio.success(); this.pop(); this.open('wardrobe'); });
+      if (!own(i)) { if (G.profile.money < o.price) return this.toast('Not enough money'); G.profile.money -= o.price; G.profile.outfits.push(key); this.toast(`Bought: ${o.name}`); }
+      pc.outfit = i; const me = local(); me.outfitIdx = i; me.buildModel(G.scene);
+      const msg = { t: 'outfit', char: id, o: i }; if (G.isHost) G.net?.broadcast(msg); else G.net?.send(msg);
+      saveAll(); Audio.success(); this.pop(); this.open(shop ? 'tailor_' + shop : 'wardrobe'); });
   },
+
   scr_dealer() {
     const el = this.push(this.screen(`<h2>Ringroad Motors</h2><p class="dim small">Bought vehicles can be called from your phone (Tab) anywhere.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${Object.entries(VTYPES).filter(([, v]) => v.price >= 0).map(([k, v]) => { const own = G.garage().some(g => g.type === k); const price = Math.round(v.price * (G.localId === 'niraj' ? 0.9 : 1));
       return `<div class="card"><h3>${v.name}</h3><div class="small dim">Top speed ${Math.round(v.max * 3.6)} km/h · ${v.seats} seats · handling ${'★'.repeat(Math.round(v.turn * 1.8))}</div><button data-k="${k}" style="margin-top:0.5em">${own ? 'Owned — deliver to me' : `Buy — Rs ${price.toLocaleString()}`}</button></div>`; }).join('')}</div><p>Your money: <b>Rs ${G.profile.money.toLocaleString()}</b></p><button data-b>Back</button>`));

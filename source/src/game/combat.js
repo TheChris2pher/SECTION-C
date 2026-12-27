@@ -17,6 +17,7 @@ import { gunModel } from '../world/models.js';
 // ------------------------------------------------------------------ weapons
 export const WEAPONS = {
   fists:   { name: 'Fists', melee: true, dmg: 16, range: 1.9, rate: 0.42, slot: 0 },
+  khukuri: { name: 'Khukuri', melee: true, dmg: 40, range: 2.0, rate: 0.5, slot: 1, price: 0, len: 0.42, blade: true },
   lathi:   { name: 'Lathi', melee: true, dmg: 32, range: 2.3, rate: 0.6, slot: 1, price: 150, len: 0.9 },
   pistol:  { name: 'Pistol', dmg: 26, rate: 0.26, mag: 12, spread: 0.010, range: 90, slot: 2, price: 1200, ammoPrice: 80, ammoPack: 24, snd: 'pistol', len: 0.22, npcDmg: 7 },
   smg:     { name: 'SMG', dmg: 16, rate: 0.085, mag: 30, spread: 0.032, range: 70, slot: 3, auto: true, price: 3500, ammoPrice: 150, ammoPack: 60, snd: 'smg', len: 0.42, npcDmg: 4 },
@@ -24,7 +25,7 @@ export const WEAPONS = {
   rifle:   { name: 'Assault Rifle', dmg: 30, rate: 0.12, mag: 30, spread: 0.016, range: 140, slot: 5, auto: true, price: 8000, ammoPrice: 220, ammoPack: 60, snd: 'rifle', len: 0.8, npcDmg: 8 },
   sniper:  { name: 'Sniper Rifle', dmg: 140, rate: 1.3, mag: 5, spread: 0.001, range: 400, slot: 6, price: 12000, ammoPrice: 300, ammoPack: 10, snd: 'sniper', len: 1.1, zoom: 18, npcDmg: 30 },
 };
-export const WEAPON_ORDER = ['fists', 'lathi', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper'];
+export const WEAPON_ORDER = ['fists', 'khukuri', 'lathi', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper'];
 
 // factions: look + stats. Guards / gangs / police / city guard (army-style)
 const FACTIONS = {
@@ -79,6 +80,19 @@ function buildGun(id) {
   const w = WEAPONS[id], g = new THREE.Group(); if (!w || id === 'fists') return g;
   const real = gunModel(id); if (real) return real;
   const box = (x, y, z, sx, sy, sz, c = '#1d1f22', r, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), gmat(c, r, m)); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
+  if (id === 'khukuri') {   // the Gurkha knife: forward-curved blade, notch (cho) by the bolster, horn grip with a brass cap
+    const sh = new THREE.Shape(); // side profile in (z forward, y up), blade spine on top, edge curving down
+    sh.moveTo(0, 0.012); sh.bezierCurveTo(0.09, 0.03, 0.2, 0.035, 0.31, -0.02); sh.quadraticCurveTo(0.33, -0.05, 0.3, -0.07);
+    sh.bezierCurveTo(0.24, -0.06, 0.16, -0.035, 0.07, -0.03); sh.lineTo(0.03, -0.028); sh.lineTo(0.022, -0.018); sh.lineTo(0.016, -0.028); sh.lineTo(0, -0.022); sh.closePath();
+    const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.0025, bevelSize: 0.003, bevelSegments: 2, curveSegments: 18 }); bg.translate(0, 0, -0.003);
+    const blade = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: '#d6d9dd', metalness: 0.85, roughness: 0.34 }));
+    blade.rotation.y = -Math.PI / 2; blade.position.z = 0.11; blade.castShadow = true; g.add(blade);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.019, 0.11, 10), gmat('#2a1d14', 0.55, 0.05)); grip.rotation.x = Math.PI / 2; grip.position.z = 0.05; g.add(grip);
+    for (const z of [0.025, 0.075]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.003, 6, 14), gmat('#b08d3a', 0.35, 0.9)); ring.position.z = z; g.add(ring); }
+    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.017, 0.012, 10), gmat('#b08d3a', 0.35, 0.9)); bol.rotation.x = Math.PI / 2; bol.position.z = 0.108; g.add(bol);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), gmat('#b08d3a', 0.35, 0.9)); cap.rotation.x = -Math.PI / 2; cap.position.z = -0.004; g.add(cap);
+    return g;
+  }
   if (id === 'lathi') { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.9, 8), gmat('#6a4a2a', 0.8, 0)); st.rotation.x = Math.PI / 2; st.position.z = 0.35; g.add(st); return g; }
   const L = w.len;
   box(0, 0.02, L * 0.45, 0.045, 0.06, L, '#1d1f22');                  // receiver / slide
@@ -181,12 +195,12 @@ export const Combat = {
     if (!a.weapon) a.weapon = 'fists';
     return a;
   },
-  arms() { const p = G.profile; p.arms ||= { owned: ['fists'], ammo: {} }; return p.arms; },
+  arms() { const p = G.profile; p.arms ||= { owned: ['fists', 'khukuri'], ammo: {} }; if (!p.arms.owned.includes('khukuri')) p.arms.owned.splice(1, 0, 'khukuri'); return p.arms; },
   give(w, ammo = 0) { const A = this.arms(); if (!A.owned.includes(w)) A.owned.push(w); if (WEAPONS[w].mag) A.ammo[w] = (A.ammo[w] || 0) + (ammo || WEAPONS[w].mag * 3); },
   owned() { const A = this.arms(); return WEAPON_ORDER.filter(w => A.owned.includes(w)); },
   weaponDef(a) { return WEAPONS[a?.weapon] || null; },
   aiWeapon(a) { // AI teammates use the best gun the team has unlocked
-    const lvl = G.campaign?.mission || 0; const best = lvl >= 30 ? 'rifle' : lvl >= 14 ? 'smg' : lvl >= 2 ? 'pistol' : 'fists';
+    const lvl = G.campaign?.mission || 0; const best = lvl >= 30 ? 'rifle' : lvl >= 14 ? 'smg' : lvl >= 2 ? 'pistol' : 'khukuri';
     return a.def?.aiWeapon && lvl >= 3 ? (lvl >= 14 ? a.def.aiWeapon : 'pistol') : best;
   },
   gunFor(a) { // gun mesh per protagonist
@@ -208,7 +222,7 @@ export const Combat = {
     const own = this.owned(); let wi = own.indexOf(a.weapon); if (wi < 0) { a.weapon = own[0]; wi = 0; }
     if (Input.pressed('nextWeapon') || (pad && Input.padPressed.has(5) && !inVeh)) { a.weapon = own[(wi + 1) % own.length]; this.switched(a); }
     if (Input.pressed('prevWeapon') || (pad && Input.padPressed.has(4) && !inVeh)) { a.weapon = own[(wi - 1 + own.length) % own.length]; this.switched(a); }
-    for (let i = 1; i <= 7; i++) if (Input.raw('Digit' + i) && own.includes(WEAPON_ORDER[i - 1]) && a.weapon !== WEAPON_ORDER[i - 1] && !this._dg) { a.weapon = WEAPON_ORDER[i - 1]; this.switched(a); }
+    for (let i = 1; i <= 8; i++) if (Input.raw('Digit' + i) && own.includes(WEAPON_ORDER[i - 1]) && a.weapon !== WEAPON_ORDER[i - 1] && !this._dg) { a.weapon = WEAPON_ORDER[i - 1]; this.switched(a); }
     if (inVeh && WEAPONS[a.weapon].melee) a.weapon = own.find(w => ['pistol', 'smg'].includes(w)) || a.weapon;
     const w = WEAPONS[a.weapon];
     // aim / fire
@@ -509,6 +523,12 @@ export const Combat = {
     // protagonists' guns
     for (const a of Object.values(G.actors)) {
       this.ensure(a); const w = WEAPONS[a.weapon], g = this.gunFor(a);
+      if (w.melee) { // blades and sticks are carried in the hand; a swing sweeps them through
+        const on = a.weapon !== 'fists' && !a.activity && !(a.downT > 0) && !a.vehicle && !G.cutscene;
+        if (!on) { g.visible = false; continue; }
+        const sw = a.meleeT > 0 ? Math.sin(Math.min(1, a.meleeT / (w.rate || 0.5)) * Math.PI) : 0;
+        placeGun(g, a.model, a.pos, a.yaw, 1.25 - sw * 1.9, false); continue;
+      }
       const show = !w.melee && !a.activity && !(a.downT > 0) && (!a.vehicle || a.seat > 0) && (a.aimK > 0.2 || a.combatTarget || a === local() || a.control === 'remote');
       if (!show) { g.visible = false; continue; }
       const pitch = (a.aimK || 0) > 0.2 ? (a === local() ? -G.Cam.pitch * 0.9 + 0.05 : a.aimPitch || 0) : 0.9;
