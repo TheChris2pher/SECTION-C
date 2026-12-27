@@ -1,6 +1,7 @@
 // MAHANAGAR — procedural Nepal-inspired town of "Mahanagar".
 // Deterministic (seeded) so every multiplayer client builds the identical world.
 import * as THREE from 'three';
+import { HD } from './assets.js';
 import { Outer, OUTER_POIS } from './outer.js';
 import { G } from '../core/ctx.js';
 import { rng, fbm, smooth, clamp } from '../core/util.js';
@@ -182,8 +183,9 @@ export class World {
       glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
       road: new THREE.MeshStandardMaterial({ map: TX.asphalt(), roughness: 0.92, color: 0xffffff, normalMap: normalTex('asphalt', 1), normalScale: new THREE.Vector2(0.6, 0.6) }),
       walk: new THREE.MeshStandardMaterial({ map: TX.paving(), vertexColors: true, roughness: 0.85, normalMap: normalTex('paving', 1), normalScale: new THREE.Vector2(0.8, 0.8) }),
-      mark: new THREE.MeshBasicMaterial({ vertexColors: true }),
+      mark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
     };
+    if (HD.on) this.hdMaterials(wa, wb);
     this.buildTerrain(); this.buildRoads(); this.buildRiver();
     this.outer = new Outer(this); this.outer.extendGraph();
     const gt = this.terrain.material.map;
@@ -194,6 +196,31 @@ export class World {
     this.finish();
     scene.add(this.group);
     return this;
+  }
+
+  // building personalities: each kind has its own facade (HD) — falls back to the two classic atlases
+  fac(kind) {
+    if (kind === 'brick') return this.brickGeo;
+    if (!HD.on || kind === 'modern') return this.wallGeo;
+    return (this.facGeos ||= {})[kind] ||= new Geo();
+  }
+  poiKind(p) {
+    const K = { hospital: 'hospital', lab: 'hospital', bank: 'glass', mall: 'glass', club: 'glass', hotel: 'apartment', news: 'modern', police: 'modern', hall: 'modern',
+      factory: 'industrial', cargo: 'industrial', workshop: 'industrial', motors: 'industrial', school: 'painted', teashop: 'painted', cafe: 'painted', bar: 'painted', dhaba: 'block', farm: 'block' };
+    return K[p.id] || (p.furn === 'home' ? 'painted' : 'modern');
+  }
+  // HD: real PBR texture sets on the shared materials (roads, pavements, facades, props, terrain)
+  hdMaterials(wa, wb) {
+    const M = this.mats;
+    M.road.color.set(0xffffff); HD.apply(M.road, 'asphalt', { repeat: [3, 3], normalScale: 1.1 });
+    HD.apply(M.walk, 'paving', { repeat: [1.6, 1.6], normalScale: 1.3 });
+    for (const [m, n] of [[M.wall, 'facade_modern'], [M.brick, 'facade_brick']]) HD.apply(m, n, { metal: true, emissive: true, normalScale: 1.2 });
+    HD.triplanar(M.plain, 'plaster', 0.45, 0.85);
+  }
+  // per-frame HD effects (grass follows the camera, water ripples)
+  hdUpdate(dt, cam) {
+    this.hdGrass?.update(dt, cam); HD.windTick(dt);
+    if (this.hdWater) { const u = this.hdWater.material.uniforms; u.time.value += dt * 0.6; if (G.sky?.sunVec) u.sunDirection.value.copy(G.sky.sunVec); }
   }
 
   addCollider(x0, z0, x1, z1, h = 30, tag = null) {
@@ -266,7 +293,9 @@ export class World {
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
     const t = TX.ground(); t.repeat.set(300, 300);
+    if (HD.on) { const C2 = g.attributes.color, cc2 = new THREE.Color(); for (let i = 0; i < C2.count; i++) { cc2.fromBufferAttribute(C2, i); const l = (cc2.r + cc2.g + cc2.b) / 3; const snow = l > 0.85; if (!snow) { cc2.lerp(new THREE.Color(1, 1, 1), 0.55); cc2.multiplyScalar(1.05); } C2.setXYZ(i, cc2.r, cc2.g, cc2.b); } }
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: t, roughness: 1, normalMap: (() => { const n = normalTex('ground', 1); n.repeat.set(300, 300); return n; })(), normalScale: new THREE.Vector2(0.7, 0.7) }));
+    if (HD.on) HD.apply(m.material, 'ground', { repeat: [650, 650], normalScale: 1.0 });
     m.receiveShadow = true; this.group.add(m); this.terrain = m;
   }
 
@@ -324,6 +353,7 @@ export class World {
     const g = new THREE.PlaneGeometry(1600, 34, 1, 1); g.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x2f5866, roughness: 0.08, metalness: 0.4, transparent: true, opacity: 0.92 }));
     m.position.set(-50, 0.06, RIVER_Z); this.group.add(m); this.water = m;
+    if (HD.on) { this.group.remove(m); this.water = null; this.hdWater = HD.water(1600, 34, new THREE.Vector3(-50, 0.08, RIVER_Z), new THREE.Vector3(0.6, 0.6, 0.3).normalize()); this.group.add(this.hdWater); }
     // bridge railings where roads cross
     const det = new Geo(), rc = C('#9a958a');
     for (const v of LINES) if (v > -780 && v < 780) {
@@ -354,7 +384,7 @@ export class World {
     const h = p.type === 'int' ? 5 : (p.id === 'mall' ? 18 : 12 + r.int(0, 6));
     const col = C(p.color);
     if (p.type === 'bld') {
-      const geo = p.brick ? this.brickGeo : this.wallGeo; geo.walls(p.x, gy, p.z, p.w, h, p.d, col);
+      const geo = this.fac(p.brick ? 'brick' : this.poiKind(p)); geo.walls(p.x, gy, p.z, p.w, h, p.d, HD.on && this.poiKind(p) === 'glass' ? C('#ffffff') : col);
       det.box(p.x, gy + h + 0.3, p.z, p.w + 0.6, 0.6, p.d + 0.6, C('#7a746a'));
       this.addCollider(x0, z0, x1, z1, h);
     } else this.buildInterior(p, h, col, gy);
@@ -374,7 +404,8 @@ export class World {
   }
 
   buildInterior(p, h, col, gy) {
-    const det = this.detailGeo, geo = p.brick ? this.brickGeo : this.wallGeo, t = 0.35, door = 3.2;
+    const det = this.detailGeo, geo = this.fac(p.brick ? 'brick' : this.poiKind(p)), t = 0.35, door = 3.2;
+    if (HD.on && p.id === 'hospital') { col = C('#ffffff'); det.box(p.x, gy + h + 1.6, p.z, 4, 1.2, 0.3, C('#d82020')); det.box(p.x, gy + h + 1.6, p.z, 1.2, 4, 0.3, C('#d82020')); }
     const x0 = p.x - p.w / 2, x1 = p.x + p.w / 2, z0 = p.z - p.d / 2, z1 = p.z + p.d / 2;
     // walls as thin boxes; front wall split by a door gap
     const wallBox = (ax, az, bx, bz) => {
@@ -474,7 +505,8 @@ export class World {
     const stone = C('#b8a890'), red = C('#8a3a2a'), wood = C('#5a3a20'), gold = C('#c8a040');
     if (p.id === 'square' || p.id === 'temple' || p.id === 'market' || p.id === 'viewpoint') {
       const pave = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), new THREE.MeshStandardMaterial({ map: TX.paving(), color: p.id === 'temple' || p.id === 'market' ? 0xc89878 : 0xd8d0c0 }));
-      pave.material.map.repeat.set(p.w / 4, p.d / 4); pave.rotation.x = -Math.PI / 2; pave.position.set(p.x, gy + 0.08, p.z); pave.receiveShadow = true; this.group.add(pave);
+      pave.material.map.repeat.set(p.w / 4, p.d / 4);
+      if (HD.on) { pave.material.color.set(p.id === 'temple' || p.id === 'market' ? 0xd8b8a0 : 0xffffff); HD.apply(pave.material, p.id === 'temple' || p.id === 'market' ? 'brick_newari' : 'paving', { repeat: [p.w / 2.5, p.d / 2.5], normalScale: 1.2 }); } pave.rotation.x = -Math.PI / 2; pave.position.set(p.x, gy + 0.08, p.z); pave.receiveShadow = true; this.group.add(pave);
     }
     if (p.id === 'square') { // statue on plinth + fountain ring
       det.box(p.x, 1, p.z, 6, 2, 6, stone); det.box(p.x, 3.5, p.z, 1.2, 3, 1.2, C('#6a6a5a')); det.geom(new THREE.SphereGeometry(0.7, 10, 8), mat4(p.x, 5.5, p.z), C('#6a6a5a'));
@@ -603,15 +635,27 @@ export class World {
         const x0 = bx0 + a * lw + m, x1 = bx0 + (a + 1) * lw - m, z0 = bz0 + b * ld + m, z1 = bz0 + (b + 1) * ld - m;
         if (this.isReserved(x0, z0, x1, z1)) continue;
         const w = x1 - x0, d = z1 - z0, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-        let h, col, geo = this.wallGeo, bay = 4, fl = 3.2;
-        if (reg === 'central') { h = 9 + r() * 28; col = C(r.pick(['#d8d0c0', '#c8ccd0', '#e0d8c8', '#b8c0c8', '#d0c0a8'])); bay = 3.2; }
-        else if (reg === 'entertainment') { h = 8 + r() * 16; col = C(r.pick(['#3a3040', '#d8c8b8', '#5a4a5a', '#c8b8d8'])); }
-        else if (reg === 'oldtown') { h = 7 + r() * 6; col = C(r.pick(['#a8503a', '#9a4632', '#b05a40', '#8e4030'])); geo = this.brickGeo; bay = 3; fl = 2.8; }
-        else if (reg === 'residential') { h = 6 + r() * 7; col = C(r.pick(['#e8c48a', '#a8c4d8', '#e8a8a0', '#c8d890', '#f0e0b0', '#d8b8e0', '#f4f0e8'])); bay = 3.5; fl = 3; }
-        else if (reg === 'industrial') { h = 7 + r() * 6; col = C(r.pick(['#9aa0a6', '#8a8a80', '#a8a090', '#7a8a9a'])); bay = 8; fl = 5; }
-        else { if (reg === 'rural' || reg === 'mountain' || r() < 0.6) { this.ruralHouse(x, z, r); continue; } h = 5 + r() * 3; col = C('#d8d0c0'); }
+        let h, col, geo = this.wallGeo, bay = 4, fl = 3.2, kind = 'modern';
+        const PAINT = ['#e8b44a', '#e88a7a', '#8ac0e0', '#b8d878', '#f0d8a0', '#d8a0d8', '#f4f0e8', '#f0a050', '#a0d0c0'];
+        if (reg === 'central') { h = 9 + r() * 28; col = C(r.pick(['#d8d0c0', '#c8ccd0', '#e0d8c8', '#b8c0c8', '#d0c0a8'])); bay = 3.2; kind = h > 22 ? (r() < 0.55 ? 'glass' : 'apartment') : (r() < 0.5 ? 'modern' : 'apartment'); }
+        else if (reg === 'entertainment') { h = 8 + r() * 16; col = C(r.pick(['#3a3040', '#d8c8b8', '#5a4a5a', '#c8b8d8'])); kind = r() < 0.4 ? 'glass' : r() < 0.7 ? 'painted' : 'modern'; }
+        else if (reg === 'oldtown') { h = 7 + r() * 6; col = C(r.pick(['#a8503a', '#9a4632', '#b05a40', '#8e4030'])); geo = this.brickGeo; bay = 3; fl = 2.8; kind = 'brick'; }
+        else if (reg === 'residential') { h = 6 + r() * 7; col = C(r.pick(['#e8c48a', '#a8c4d8', '#e8a8a0', '#c8d890', '#f0e0b0', '#d8b8e0', '#f4f0e8'])); bay = 3.5; fl = 3; kind = h >= 11 ? 'apartment' : r() < 0.6 ? 'painted' : 'block'; }
+        else if (reg === 'industrial') { h = 7 + r() * 6; col = C(r.pick(['#9aa0a6', '#8a8a80', '#a8a090', '#7a8a9a'])); bay = 8; fl = 5; kind = 'industrial'; }
+        else { if (reg === 'rural' || reg === 'mountain' || r() < 0.6) { this.ruralHouse(x, z, r); continue; } h = 5 + r() * 3; col = C('#d8d0c0'); kind = r() < 0.5 ? 'block' : 'painted'; }
         h = Math.round(h / fl) * fl || fl;
-        geo.walls(x, 0, z, w, h, d, col, bay, fl);
+        if (HD.on) {   // each building its own look: paint colour / block grey / glass tint, optional shop floor
+          if (kind === 'painted') col = C(r.pick(PAINT));
+          else if (kind === 'block') col = C(r.pick(['#ffffff', '#ece8e0', '#dcdcd4']));
+          else if (kind === 'glass') col = C(r.pick(['#ffffff', '#d8f0ff', '#e4ffe8', '#fff0dc', '#e0e4ff']));
+          else if (kind === 'apartment') col = C(r.pick(['#ffffff', '#fff4e0', '#e8f4ff', '#f8e8e8', '#eef8e4']));
+          const shop = h >= fl * 2 && (reg === 'central' || reg === 'oldtown' || reg === 'residential' || reg === 'entertainment') && kind !== 'glass' && r() < 0.5;
+          if (shop) { this.fac('shop').walls(x, 0, z, w, fl, d, C('#ffffff'), Math.max(3, bay), fl); this.fac(kind).walls(x, fl, z, w, h - fl, d, col, bay, fl); }
+          else this.fac(kind).walls(x, 0, z, w, h, d, col, bay, fl);
+          if (kind === 'apartment') for (let f = fl * (shop ? 2 : 1); f < h - 0.5; f += fl) det.box(x, f - 0.05, z1 + 0.45, w * 0.92, 0.16, 0.9, C('#e8e6e0'));   // balcony slabs
+          if (kind === 'glass') { det.box(x, h + 1.2, z, w * 0.7, 2.4, d * 0.7, C('#5a646e')); if (h > 28) det.box(x, h + 6, z, 0.25, 8, 0.25, C('#8a8a8a')); }
+          if (kind === 'block' && r() < 0.7) for (let k = 0; k < 4; k++) det.box(x0 + 0.5 + (k % 2) * (w - 1), h + 1, z0 + 0.5 + Math.floor(k / 2) * (d - 1), 0.12, 2, 0.12, C('#5a5a5a'));
+        } else geo.walls(x, 0, z, w, h, d, col, bay, fl);
         this.addCollider(x0, z0, x1, z1, h);
         // roofs and region-specific details
         if (reg === 'industrial') { const rg = new THREE.CylinderGeometry(0.01, d * 0.6, 2.5, 4, 1); det.geom(rg, mat4(x, h + 1.2, z, Math.PI / 4, w / d * 1.0, 1, 1), C('#6a7078')); }
@@ -652,7 +696,29 @@ export class World {
       if (y < 5) this.addCollider(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 3);
     }
     pine.count = np; leaf.count = nl;
+    if (HD.on) { HD.windify(leaf.material, 0.22, 1.8); HD.windify(pine.material, 0.16, 2.5); }
     for (const m of [trunk, leaf, pine]) { m.castShadow = true; m.receiveShadow = true; this.group.add(m); }
+  }
+  // where procedural grass may grow: open ground, not roads, plazas, buildings, river or snow
+  grassOK(x, z) {
+    if (this.onRoad(x, z, 3.4) || Math.abs(z - RIVER_Z) < 19) return false;
+    const pk = POI.park, inPark = Math.abs(x - pk.x) < pk.w / 2 - 2 && Math.abs(z - pk.z) < pk.d / 2 - 2;
+    if (!inPark && this.isReserved(x - 0.3, z - 0.3, x + 0.3, z + 0.3)) return false;
+    for (const p of POIS) if (p.type !== 'park' && p.id !== 'park' && p.id !== 'school' && Math.abs(x - p.x) < (p.w || 0) / 2 + 1 && Math.abs(z - p.z) < (p.d || 0) / 2 + 1) return false;
+    const y = height(x, z); if (y > 120) return false;
+    for (const c of this.query(x, z, 1)) if (c.on && x > c.x0 - 0.4 && x < c.x1 + 0.4 && z > c.z0 - 0.4 && z < c.z1 + 0.4) return false;
+    return true;
+  }
+  // how thick grass grows here (0..1): fields, hills, parks and river banks are grassy; city verges only a little;
+  // patches of bare earth in between follow a noise field
+  grassDensity(x, z) {
+    if (!this.grassOK(x, z)) return 0;
+    const reg = regionAt(x, z).id;
+    let base = { rural: 0.95, mountain: 0.85, highway: 0.55, residential: 0.3, industrial: 0.2, central: 0.12, entertainment: 0.12, oldtown: 0.1 }[reg] ?? 0.5;
+    const pk = POI.park; if (Math.abs(x - pk.x) < pk.w / 2 && Math.abs(z - pk.z) < pk.d / 2) base = 1;
+    if (Math.abs(z - RIVER_Z) < 45) base = Math.max(base, 0.9);
+    const patch = fbm(x / 11, z / 11, 3) * 2.25, clump = Math.min(1, fbm(x / 2.5 + 40, z / 2.5, 2) * 2.4);   // fbm is about 0..0.44
+    return base * Math.min(1, Math.max(0, (patch - 0.36) / 0.24)) * (0.55 + 0.45 * clump);
   }
   onRoad(x, z, pad = 0) { for (const r of this.roads) if (x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad) return true; return false; }
 
@@ -723,13 +789,27 @@ export class World {
   finish() {
     this.group.add(this.wallGeo.mesh(this.mats.wall), this.brickGeo.mesh(this.mats.brick), this.detailGeo.mesh(this.mats.plain), this.flagGeo.mesh(this.mats.plain, false, false));
     if (this.neonGeo.p.length) this.group.add(this.neonGeo.mesh(this.mats.glow, false, false));
+    this.facMats = [];
+    for (const [kind, geo] of Object.entries(this.facGeos || {})) {
+      if (!geo.p.length) continue;
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, envMapIntensity: kind === 'glass' ? 1.5 : 1 });
+      HD.apply(m, 'facade_' + kind, { metal: true, emissive: true, normalScale: 1.2 }); this.facMats.push(m);
+      this.group.add(geo.mesh(m));
+    }
+    if (HD.on) {   // procedural instanced grass around the camera + volumetric cones under street lamps
+      this.hdGrass = HD.grass(this); this.group.add(this.hdGrass.mesh);
+      this.hdCones = HD.lampCones(this.lamps.map(([x, z]) => [x, z, height(x, z)])); this.group.add(this.hdCones.mesh);
+    }
   }
 
   // night lighting for windows/lamps
   setNight(k) {
     if (this.mats.glass) this.mats.glass.emissiveIntensity = k * 0.9;
-    this.mats.wall.emissiveIntensity = k * 0.9; this.mats.brick.emissiveIntensity = k * 0.9;
+    this.mats.wall.emissiveIntensity = k * (HD.on ? 0.75 : 0.9); this.mats.brick.emissiveIntensity = k * (HD.on ? 0.75 : 0.9);
+    for (const m of this.facMats || []) m.emissiveIntensity = k * 0.75;
     this.lampMat.color.setRGB(0.35 + k * 0.65, 0.33 + k * 0.55, 0.3 + k * 0.3);
+    if (HD.on) this.lampMat.color.multiplyScalar(1 + k * 2.5);   // HDR emission so the lamps bloom
+    this.hdCones?.set(k); this.nightK = k;
   }
   updateDoors(dt, actors) {
     for (const d of this.doors) {

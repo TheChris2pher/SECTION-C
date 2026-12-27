@@ -454,6 +454,7 @@ function update(dt) {
   const inter = G.world.interiorAt(me.pos.x, me.pos.z); const il = G.sky.interiorLight;
   if (inter) { il.intensity = 25; il.color.setHex(inter.light); il.position.set((inter.x0 + inter.x1) / 2, inter.y + inter.h - 0.8, (inter.z0 + inter.z1) / 2); } else il.intensity = 0;
   G.sky.update(sim ? dt : 0, me.pos);
+  G.world.hdUpdate?.(dt, G.camera.position);
   if (G.isHost) G.world.water && (G.world.water.position.y = 0.06 + Math.sin(G.t) * 0.02);
   Interact.update();
   if (G.dialogueActive && !G.uiBlocking && (Input.pressed('interact') || Input.pressed('jump'))) Dialogue.advance();

@@ -1,0 +1,7 @@
+MAHANAGAR HD textures
+- asphalt, paving, concrete, grass, ground, metal_roof (and the scanned detail in brick_newari):
+  photo-scanned PBR sets from ambientCG (ambientcg.com), CC0 / public domain
+  (Asphalt021, Bricks066, Concrete012, Grass004, Ground037, Metal063)
+- facade_*, plaster, wood_carved, roof_tile, stone, dirt, water_normal: generated for MAHANAGAR
+  by tools/assets/gen_textures.py (original)
+Maps: *_albedo (colour), *_normal (OpenGL), *_orm (R = ambient occlusion, G = roughness, B = metalness), *_emissive
