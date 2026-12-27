@@ -277,7 +277,7 @@ export const Combat = {
   resolve(a, o, d, wid) {
     const w = WEAPONS[wid], r = this.trace(o, d, w.range, a);
     if (r.kind === 'enemy') { const head = r.point.y - r.hit.pos.y > 1.5; this.damageEnemy(r.hit, w.dmg * (head ? 1.8 : 1), a); }
-    else if (r.kind === 'vehicle') this.damageVehicle(r.hit, w.dmg * 0.35, a);
+    else if (r.kind === 'vehicle') this.damageVehicle(r.hit, w.dmg * (r.hit.hostileCar ? 0.075 : 0.022), a);   // ~5 AK magazines to wreck a car (mission cars ~2)
     else if (r.kind === 'npc') this.hurtCivilian(r.hit, a);
     else if (r.kind === 'world' || r.kind === 'ground') puff(r.point);
     this.noise(a.pos, 45);
@@ -617,7 +617,7 @@ export const Combat = {
       const diff = { casual: 0.65, normal: 1, advanced: 1.25 }[G.settings.aiDifficulty] || 1; p *= diff;
       const pellets = W.pellets || 1; let end = null;
       for (let i = 0; i < pellets; i++) {
-        if (Math.random() < p / (pellets > 1 ? 2 : 1)) { end = eye(tp, 0.8 + Math.random() * 0.8); if (tgt.vehicle) this.damageVehicle(tgt.vehicle, W.npcDmg * 0.5, e); else this.damageActor(tgt, W.npcDmg * (e.boss ? 1.4 : 1), e); }
+        if (Math.random() < p / (pellets > 1 ? 2 : 1)) { end = eye(tp, 0.8 + Math.random() * 0.8); if (tgt.vehicle) this.damageVehicle(tgt.vehicle, W.npcDmg * 0.08, e); else this.damageActor(tgt, W.npcDmg * (e.boss ? 1.4 : 1), e); }
         else { const miss = eye(tp, 0.5 + Math.random() * 1.6).add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)); end = end || miss; puff(miss); }
       }
       e.firing = 0.25; tracer(from, end); flash(from); Audio.shot(W.snd, from.distanceTo(G.camera.position)); this.broadcastFx(e.id, from, end, e.weapon);
