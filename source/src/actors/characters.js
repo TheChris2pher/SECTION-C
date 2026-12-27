@@ -43,7 +43,7 @@ export const CHARACTERS = [
     idle: 'look',
   },
   {
-    id: 'niraj', vehicle: { type: 'bike', color: '#2f5a3a', name: "Niraj's sport bike" }, aiWeapon: 'smg', name: 'Niraj Sapkota', short: 'Niraj', role: 'The Wheelman', color: '#c8a030', home: 'home_niraj',
+    id: 'niraj', vehicle: { type: 'sportbike', color: '#2f5a3a', name: "Niraj's sport bike" }, aiWeapon: 'smg', name: 'Niraj Sapkota', short: 'Niraj', role: 'The Wheelman', color: '#c8a030', home: 'home_niraj',
     personality: 'Relaxed, funny, charismatic; the best driver in the valley.',
     bio: "Krish's cousin, a delivery rider who knows every shortcut, every galli and every shopkeeper in Mahanagar. Always late, always joking — and nobody can lose a police car like Niraj.",
     gameplay: 'Wheelman: fastest driver, getaways and chases.',

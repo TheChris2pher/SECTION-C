@@ -52,7 +52,7 @@ async function boot() {
   UI.loading('Building the city of Mahanagar…', 0.2); await frame();
   G.world = new World(1337).build(G.scene);
   UI.loading('Lighting the valley…', 0.6); await frame();
-  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; G.Dialogue = Dialogue; G.Cutscene = Cutscene; G.street = StreetLife; Banter.init();
+  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; G.Dialogue = Dialogue; G.Cutscene = Cutscene; G.street = StreetLife; G.VehicleClass = Vehicle; Banter.init();
   UI.loading('Loading real-sky lighting and 3D people…', 0.7); await frame(); await Promise.all([loadHumanAssets(), loadModels()]); Realism.init(r, G.scene); G.Realism = Realism; G.sky.sun.shadow.mapSize.set(G.settings.shadowSize, G.settings.shadowSize);
   G.campaign = newCampaign(); G.campaign.time = 17 * 60 + 30; // menu backdrop at golden hour
   UI.loading('Starting traffic and people…', 0.8); await frame();
@@ -124,7 +124,7 @@ function spawnVehicles() {
   const homeP = POI[CHAR[G.localId].home];
   G.garage().slice(0, 2).forEach((g, i) => { const sp = roadSpotNear(homeP.entrance); G.vehicles.push(new Vehicle(g.type, sp.x, sp.z, sp.yaw, { id: 'own_' + G.localId + '_' + i, owner: G.localId, color: g.color || undefined })); });
   // free parked vehicles — anyone can drive these
-  const kinds = ['sedan', 'bike', 'scooter', 'sedan', 'suv', 'van', 'bike', 'sedan', 'scooter', 'truck'];
+  const kinds = ['sedan', 'classic', 'scooter', 'sedan', 'suv', 'van', 'naked', 'sedan', 'bike', 'truck', 'sportbike', 'adventure'];
   const colors = ['#c8c8c8', '#2a2a2a', '#e8e8e8', '#8a1a1a', '#1a3a6a', '#d8b02a', '#3a5a3a', '#6a6a7a', '#e86a2a', '#f0f0f0'];
   G.world.parking.forEach((p, i) => { const t = p.poi === 'police' ? 'police' : kinds[i % kinds.length]; G.vehicles.push(new Vehicle(t, p.x, p.z, p.yaw, { id: 'park_' + i, color: colors[i % colors.length] })); });
   // roadside parking in the town (deterministic positions)

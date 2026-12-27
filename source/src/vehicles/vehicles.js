@@ -7,13 +7,18 @@ import { clamp, lerp, angDiff, rng } from '../core/util.js';
 import { LINES } from '../world/world.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { carModel } from '../world/models.js';
+import { buildBike } from './bikes.js';
 
 export const VTYPES = {
   sedan:   { name: 'Suzuki-style Sedan', price: 0, len: 4.4, wid: 1.8, hgt: 1.4, max: 38, acc: 9, brake: 18, turn: 1.9, grip: 6, mass: 1, seats: 4, color: '#c8c8c8', camD: 7, camH: 2.0, kind: 'car', engine: 1 },
   suv:     { name: 'Mountain SUV', price: 3500, len: 4.8, wid: 2.0, hgt: 1.8, max: 34, acc: 8, brake: 16, turn: 1.6, grip: 7, mass: 1.4, seats: 4, color: '#2a3a2a', camD: 8, camH: 2.4, kind: 'car', engine: 1 },
   sports:  { name: 'Valley GT', price: 9000, len: 4.3, wid: 1.9, hgt: 1.2, max: 58, acc: 15, brake: 22, turn: 2.2, grip: 8, mass: 0.9, seats: 2, color: '#c82a2a', camD: 6.5, camH: 1.8, kind: 'car', engine: 1 },
   scooter: { name: 'Scooter', price: 900, len: 1.8, wid: 0.7, hgt: 1.1, max: 27, acc: 9, brake: 16, turn: 2.8, grip: 6, mass: 0.3, seats: 2, color: '#e8e0c8', camD: 4.8, camH: 1.7, kind: 'bike', engine: 2 },
-  bike:    { name: 'Pulsar-style Motorcycle', price: 1500, len: 2.1, wid: 0.7, hgt: 1.1, max: 44, acc: 13, brake: 20, turn: 2.6, grip: 7, mass: 0.4, seats: 2, color: '#1a1a1a', camD: 5, camH: 1.8, kind: 'bike', engine: 2 },
+  bike:    { name: 'Commuter 150', style: 'commuter', price: 1500, len: 2.1, wid: 0.7, hgt: 1.1, max: 44, acc: 13, brake: 20, turn: 2.6, grip: 7, mass: 0.4, seats: 2, color: '#1a1a1a', camD: 5, camH: 1.8, kind: 'bike', engine: 2 },
+  classic: { name: 'Classic 350 Cruiser', style: 'classic', price: 3800, len: 2.2, wid: 0.8, hgt: 1.1, max: 40, acc: 11, brake: 18, turn: 2.3, grip: 7, mass: 0.5, seats: 2, color: '#5a1418', camD: 5.2, camH: 1.8, kind: 'bike', engine: 2 },
+  naked:   { name: 'Naked Street 390', style: 'naked', price: 5200, len: 2.05, wid: 0.75, hgt: 1.1, max: 52, acc: 16, brake: 22, turn: 2.7, grip: 8, mass: 0.4, seats: 2, color: '#e86a10', camD: 5, camH: 1.8, kind: 'bike', engine: 2 },
+  sportbike: { name: 'Racer RR 400', style: 'sport', price: 7800, len: 2.1, wid: 0.72, hgt: 1.15, max: 62, acc: 18, brake: 24, turn: 2.5, grip: 8, mass: 0.42, seats: 2, color: '#2a8a2a', camD: 5.2, camH: 1.8, kind: 'bike', engine: 2 },
+  adventure: { name: 'Tourer ADV 1250', style: 'adventure', price: 9500, len: 2.3, wid: 0.95, hgt: 1.4, max: 54, acc: 14, brake: 20, turn: 2.2, grip: 8, mass: 0.6, seats: 2, color: '#e8e8e2', camD: 5.6, camH: 2.0, kind: 'bike', engine: 2 },
   van:     { name: 'Delivery Van', price: 2500, len: 5.0, wid: 2.0, hgt: 2.2, max: 30, acc: 6, brake: 13, turn: 1.4, grip: 5, mass: 1.7, seats: 4, color: '#e8e8e0', camD: 9, camH: 2.8, kind: 'car', engine: 1 },
   truck:   { name: 'Tata-style Truck', price: 6000, len: 7.5, wid: 2.4, hgt: 3.0, max: 24, acc: 4.5, brake: 10, turn: 1.1, grip: 4, mass: 3, seats: 2, color: '#d88a2a', camD: 12, camH: 3.6, kind: 'truck', engine: 1 },
   bus:     { name: 'Sajha-style City Bus', price: 8000, len: 10, wid: 2.5, hgt: 3.0, max: 22, acc: 4, brake: 9, turn: 1.0, grip: 4, mass: 3.5, seats: 4, color: '#2a7a3a', camD: 14, camH: 4, kind: 'truck', engine: 1 },
@@ -72,7 +77,7 @@ export class Vehicle {
   constructor(type, x, z, yaw = 0, opts = {}) {
     this.id = opts.id || ('v' + (VID++)); this.type = type; this.def = VTYPES[type];
     this.color = opts.color || this.def.color;
-    const m = carModel(type, this.def, this.color) || buildModel(this.def, this.color); this.model = m; G.scene.add(m.g);
+    const m = (this.def.style ? buildBike(this.def.style, this.color) : null) || carModel(type, this.def, this.color) || buildModel(this.def, this.color); this.model = m; G.scene.add(m.g);
     this.pos = new THREE.Vector3(x, G.world.height(x, z), z); this.yaw = yaw; this.speed = 0; this.steer = 0; this.pitch = 0; this.roll = 0;
     this.seats = new Array(this.def.seats).fill(null); this.health = 100; this.owner = opts.owner || null; this.tag = opts.tag || null;
     this.lightsOn = false; this.headlight = null; this.netT = null; this.persist = opts.persist ?? true;
@@ -151,7 +156,7 @@ export class Vehicle {
 export class Traffic {
   constructor(n) {
     this.cars = []; this.r = rng(77);
-    const types = ['sedan', 'sedan', 'sedan', 'suv', 'bike', 'bike', 'van', 'truck', 'bus', 'sedan'];
+    const types = ['sedan', 'sedan', 'sedan', 'suv', 'bike', 'classic', 'naked', 'sportbike', 'adventure', 'bike', 'van', 'truck', 'bus', 'sedan'];
     const colors = ['#c8c8c8', '#2a2a2a', '#e8e8e8', '#8a1a1a', '#1a3a6a', '#d8b02a', '#3a5a3a', '#6a6a7a', '#e86a2a'];
     for (let i = 0; i < n; i++) {
       const v = new Vehicle(this.r.pick(types), 0, 0, 0, { color: this.r.pick(colors), persist: false });
