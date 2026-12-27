@@ -112,7 +112,7 @@ export const Audio = {
     engOsc.frequency.setTargetAtTime((type === 2 ? 55 : 32) + rpm * (type === 2 ? 140 : 90), t, 0.08);
     engFilt.frequency.setTargetAtTime(250 + rpm * 900, t, 0.1);
   },
-  setWeather(rain, wind = 0.05) { if (!ctx) return; rainGain.gain.setTargetAtTime(rain * 0.12, ctx.currentTime, 1); ambGain.gain.setTargetAtTime(wind, ctx.currentTime, 1); },
+  setWeather(rain, wind = 0.05) { if (!ctx) return; rainGain.gain.setTargetAtTime(rain * 0.045 * (G.settings?.rainVol ?? 1), ctx.currentTime, 1.5); ambGain.gain.setTargetAtTime(wind, ctx.currentTime, 1); },
   startMusic() {
     // generative score in a Nepali-flavoured minor pentatonic with a madal-style drum
     const scale = [0, 3, 5, 7, 10], beat = 0.42; let step = 0;

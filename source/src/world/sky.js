@@ -34,6 +34,9 @@ export class SkySystem {
   set time(v) { if (G.campaign) { G.campaign.time = ((v % 1440) + 1440) % 1440; } }
   setTime(min) { this.time = min; }
   setWeather(w, lock = false) { this.weather = w; this.lockWeather = lock; this.weatherTimer = 0; }
+  // calendar: a week of named days; seasons change every 7 game days (a game day is 24 real minutes)
+  dayName() { const d = G.campaign?.day || 1; return ['Aaitabar (Sun)', 'Sombar (Mon)', 'Mangalbar (Tue)', 'Budhabar (Wed)', 'Bihibar (Thu)', 'Shukrabar (Fri)', 'Sanibar (Sat)'][(d - 1) % 7]; }
+  season() { const d = G.campaign?.day || 1, S = [{ id: 'spring', name: 'Basanta (spring)', icon: '🌸' }, { id: 'monsoon', name: 'Barkha (monsoon)', icon: '🌧' }, { id: 'autumn', name: 'Sharad (autumn)', icon: '🍂' }, { id: 'winter', name: 'Hiunde (winter)', icon: '❄' }]; return S[Math.floor((d - 1) / 7) % 4]; }
   dayFactor() { const h = this.time / 60; return smooth(5, 7.5, h) * (1 - smooth(17.5, 19.5, h)); }
   clockString() { const t = Math.floor(this.time); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
 
@@ -42,12 +45,18 @@ export class SkySystem {
     if (G.isHost && !this.lockTime && !G.paused) { const prev = this.time; this.time = this.time + dt; if (this.time < prev && G.campaign) G.campaign.day++; }
     if (G.isHost && !this.lockWeather) {
       this.weatherTimer += dt;
-      if (this.weatherTimer > 240) { this.weatherTimer = 0; const r = Math.random(); this.weather = r < 0.55 ? 'clear' : r < 0.75 ? 'cloudy' : r < 0.9 ? 'rain' : 'fog'; }
+      if (this.weatherTimer > 240) { this.weatherTimer = 0; const r = Math.random(), se = this.season().id;
+        // weather by season: monsoon rains, winter mornings fog, autumn is clear and crisp
+        const W = { spring: [0.55, 0.78, 0.92], monsoon: [0.22, 0.42, 0.92], autumn: [0.72, 0.9, 0.97], winter: [0.5, 0.72, 0.78] }[se] || [0.55, 0.75, 0.9];
+        this.weather = r < W[0] ? 'clear' : r < W[1] ? 'cloudy' : r < W[2] ? 'rain' : 'fog'; if (se === 'winter' && this.time < 9 * 60 && Math.random() < 0.5) this.weather = 'fog'; }
     }
     const tgtRain = this.weather === 'rain' ? 1 : 0, tgtFog = this.weather === 'fog' ? 1 : this.weather === 'rain' ? 0.4 : 0, tgtCloud = this.weather === 'clear' ? 0 : 1;
     const k = Math.min(1, dt * 0.3);
     this.wet = lerp(this.wet, tgtRain, k * 0.5); this.fogK = lerp(this.fogK, tgtFog, k); this.cloud = lerp(this.cloud, tgtCloud, k);
     const h = this.time / 60, ang = (h - 6) / 12 * Math.PI; // 6:00 sunrise, 18:00 sunset
+    if (G.world?.leafMat && (this._seasonT = (this._seasonT || 0) - dt) <= 0) { this._seasonT = 2;
+      const tint = { spring: '#f4ffe8', monsoon: '#d8ffd0', autumn: '#ffb060', winter: '#c8c0a8' }[this.season().id] || '#ffffff';
+      G.world.leafMat.color.lerp(new THREE.Color(tint), 0.35); }
     const elev = Math.sin(ang), day = this.dayFactor();
     this.sunVec.set(Math.cos(ang) * 0.8, Math.max(elev, -0.3), 0.45).normalize();
     const u = this.sky.material.uniforms; u.sunPosition.value.copy(this.sunVec);

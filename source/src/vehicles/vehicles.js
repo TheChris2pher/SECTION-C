@@ -156,6 +156,9 @@ export class Vehicle {
 
 // -------------------------------------------------------------------------
 // Traffic: kinematic cars that follow lanes on the road graph.
+// Traffic: cars follow the road graph on the left lane, curve smoothly through junctions, keep distance,
+// and stop at red / yellow lights at city crossroads (signals: 10 s green, 2 s yellow per direction).
+const SIG_CYCLE = 24;
 export class Traffic {
   constructor(n) {
     this.cars = []; this.r = rng(77);
@@ -165,22 +168,38 @@ export class Traffic {
       const v = new Vehicle(this.r.pick(types), 0, 0, 0, { color: this.r.pick(colors), persist: false });
       v.traffic = true; v.ai = true; this.respawn(v); this.cars.push(v);
     }
+    this.lightSets = []; this.lightT = 0;
   }
   nodes() { return G.world.nodes; }
+  isJunction(i) { const n = this.nodes()[i]; return n && !n.mountain && n.n.length >= 3 && Math.abs(n.x) < 790 && Math.abs(n.z) < 790; }
+  // signal state for traffic moving along axis 'ew' or 'ns' into junction i
+  signal(i, axis) { const t = (G.t + (i * 7.3) % SIG_CYCLE) % SIG_CYCLE; const ns = t < 10 ? 'g' : t < 12 ? 'y' : 'r', ew = t < 12 ? 'r' : t < 22 ? 'g' : 'y'; return axis === 'ns' ? ns : ew; }
+  pickNext(from, to) { const N = this.nodes(); const o = N[to].n.filter(n => n !== from && !N[n].mountain); return o.length ? this.r.pick(o) : from; }
   respawn(v, near = null) {
     const N = this.nodes(); let a, tries = 0;
     do { a = this.r.int(0, N.length - 1); tries++; } while ((N[a].mountain || (near && Math.hypot(N[a].x - near.x, N[a].z - near.z) > 350) || (near && Math.hypot(N[a].x - near.x, N[a].z - near.z) < 80)) && tries < 60);
-    v.from = a; v.to = this.r.pick(N[a].n); v.t = this.r(); v.speed = 0; this.place(v, 0);
+    v.from = a; v.to = this.r.pick(N[a].n); v.t = this.r() * 0.8; v.speed = 0; v.turn = null; v.next = this.pickNext(v.from, v.to); this.place(v, 0);
   }
+  laneOf(a, b) { const N = this.nodes(), A = N[a], B = N[b]; const dx = B.x - A.x, dz = B.z - A.z, len = Math.hypot(dx, dz) || 1; return { A, B, ux: dx / len, uz: dz / len, len, lane: 3.2 + (Math.abs(A.x) === 780 || Math.abs(A.z) === 780 ? 1 : 0) }; }
+  lanePoint(a, b, t) { const L = this.laneOf(a, b); return new THREE.Vector3(L.A.x + (L.B.x - L.A.x) * t + L.uz * L.lane, 0, L.A.z + (L.B.z - L.A.z) * t - L.ux * L.lane); } // Nepal drives on the left
   place(v, dt) {
-    const N = this.nodes(), A = N[v.from], B = N[v.to];
-    const dx = B.x - A.x, dz = B.z - A.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-    const lane = 3.2 + (Math.abs(A.x) === 780 || Math.abs(A.z) === 780 ? 1 : 0);
-    const x = A.x + dx * v.t + uz * lane, z = A.z + dz * v.t - ux * lane; // Nepal drives on the left
-    v.pos.set(x, G.world.height(x, z), z); v.yaw = Math.atan2(ux, uz); v.len = len;
+    if (v.turn) { const T = v.turn, k = T.k, q = 1 - k;
+      const x = q * q * T.p0.x + 2 * q * k * T.p1.x + k * k * T.p2.x, z = q * q * T.p0.z + 2 * q * k * T.p1.z + k * k * T.p2.z;
+      const dx = 2 * q * (T.p1.x - T.p0.x) + 2 * k * (T.p2.x - T.p1.x), dz = 2 * q * (T.p1.z - T.p0.z) + 2 * k * (T.p2.z - T.p1.z);
+      v.pos.set(x, G.world.height(x, z), z); if (dx || dz) v.yaw = Math.atan2(dx, dz); return; }
+    const L = this.laneOf(v.from, v.to), p = this.lanePoint(v.from, v.to, v.t);
+    v.pos.set(p.x, G.world.height(p.x, p.z), p.z); v.yaw = Math.atan2(L.ux, L.uz); v.len = L.len;
+  }
+  startTurn(v) {
+    const N = this.nodes(), R = 7, Lin = this.laneOf(v.from, v.to), Lout = this.laneOf(v.to, v.next);
+    const p0 = v.pos.clone(), p2 = this.lanePoint(v.to, v.next, Math.min(0.5, R / Lout.len)), node = N[v.to];
+    const endIn = this.lanePoint(v.from, v.to, 1), startOut = this.lanePoint(v.to, v.next, 0);
+    const straight = Lin.ux * Lout.ux + Lin.uz * Lout.uz > 0.9;
+    const p1 = straight ? p0.clone().lerp(p2, 0.5) : endIn.clone().add(startOut).sub(new THREE.Vector3(node.x, 0, node.z));
+    v.turn = { p0, p1, p2, k: 0, L: p0.distanceTo(p1) + p1.distanceTo(p2), straight };
+    v.from = v.to; v.to = v.next; v.t = Math.min(0.5, R / Lout.len); v.next = this.pickNext(v.from, v.to);
   }
   update(dt, focus) {
-    const N = this.nodes();
     for (const v of this.cars) {
       if (G.isHost) {
         let target = v.def.max * 0.42;
@@ -190,13 +209,45 @@ export class Traffic {
         const ahead = (px, pz, r) => { const dx = px - v.pos.x, dz = pz - v.pos.z, f = dx * fx + dz * fz, s = Math.abs(dx * fz - dz * fx); return f > 0 && f < r && s < 2.6; };
         for (const a of Object.values(G.actors)) if (ahead(a.pos.x, a.pos.z, 12)) target = 0;
         for (const o of G.allVehicles()) if (o !== v && ahead(o.pos.x, o.pos.z, v.def.len + 7)) target = Math.min(target, 2);
+        for (const p of G.npcs?.peds || []) if (p.down <= 0 && ahead(p.pos.x, p.pos.z, 7)) { target = 0; break; }
+        if (v.turn) { if (!v.turn.straight) target = Math.min(target, 7); }
+        else {
+          const L = this.laneOf(v.from, v.to), rem = (1 - v.t) * L.len;
+          // traffic light at the junction ahead: stop at the line on red, and on yellow unless already too close
+          if (this.isJunction(v.to) && rem > 6.5 && rem < 18) { const st = this.signal(v.to, Math.abs(L.ux) > Math.abs(L.uz) ? 'ew' : 'ns'); if (st === 'r' || (st === 'y' && rem > 10)) target = Math.min(target, Math.max(0, (rem - 8) * 0.8)); }
+          else if (rem < 16 && this.laneOf(v.to, v.next) && !(L.ux * this.laneOf(v.to, v.next).ux + L.uz * this.laneOf(v.to, v.next).uz > 0.9)) target = Math.min(target, 8);  // slow for the corner
+        }
         v.speed = lerp(v.speed, target, Math.min(1, dt * (target < v.speed ? 3 : 0.8)));
-        v.t += v.speed * dt / (v.len || 100);
-        if (v.t >= 1) { const prev = v.from; v.from = v.to; const opts = N[v.from].n.filter(n => n !== prev && !N[n].mountain); v.to = opts.length ? this.r.pick(opts) : prev; v.t = 0; }
+        if (v.turn) { v.turn.k += v.speed * dt / Math.max(1, v.turn.L); if (v.turn.k >= 1) v.turn = null; }
+        else { v.t += v.speed * dt / (v.len || 100); if ((1 - v.t) * (v.len || 100) <= 7) this.startTurn(v); }
         this.place(v, dt);
         if (Math.hypot(v.pos.x - focus.x, v.pos.z - focus.z) > 450) this.respawn(v, focus);
       }
       v.sync();
     }
+    this.updateLights(dt, focus);
+  }
+  // signal poles at the junctions nearest the player (a small pool moved around as you travel)
+  updateLights(dt, focus) {
+    if (!G.scene) return;
+    if (!this.lightSets.length) for (let i = 0; i < 6; i++) this.lightSets.push(this.makeLights());
+    this.lightT -= dt;
+    if (this.lightT <= 0) { this.lightT = 1.5;
+      const N = this.nodes(), js = []; N.forEach((n, i) => { if (this.isJunction(i)) js.push([i, Math.hypot(n.x - focus.x, n.z - focus.z)]); }); js.sort((a, b) => a[1] - b[1]);
+      this.lightSets.forEach((L, k) => { const j = js[k]; if (!j || j[1] > 260) { L.g.visible = false; L.node = -1; return; } L.node = j[0]; L.g.visible = true; L.g.position.set(N[j[0]].x, G.world.height(N[j[0]].x, N[j[0]].z), N[j[0]].z); }); }
+    for (const L of this.lightSets) if (L.node >= 0) for (const ax of ['ns', 'ew']) { const st = this.signal(L.node, ax); for (const c of ['r', 'y', 'g']) L.m[ax + c].emissiveIntensity = st === c ? 2.2 : 0.04; }
+  }
+  makeLights() {
+    const g = new THREE.Group(), pole = new THREE.MeshStandardMaterial({ color: '#2a2c2e', roughness: 0.6, metalness: 0.6 }), m = {};
+    const col = { r: '#ff2a1a', y: '#ffb020', g: '#30ff60' };
+    for (const ax of ['ns', 'ew']) for (const c of ['r', 'y', 'g']) m[ax + c] = new THREE.MeshStandardMaterial({ color: '#111', emissive: new THREE.Color(col[c]), emissiveIntensity: 0.05, roughness: 0.3 });
+    const head = (ax, yaw, x, z) => { const h = new THREE.Group(); h.position.set(x, 4.2, z); h.rotation.y = yaw; g.add(h);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.95, 0.26), pole); h.add(b);
+      ['r', 'y', 'g'].forEach((c, i) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), m[ax + c]); l.position.set(0, 0.3 - i * 0.3, 0.14); h.add(l); const v = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.14), pole); v.position.set(0, 0.42 - i * 0.3, 0.2); h.add(v); }); };
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const x = sx * 6.6, z = sz * 6.6; const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8), pole); p.position.set(x, 2.3, z); p.castShadow = true; g.add(p);
+      head('ns', sz > 0 ? 0 : Math.PI, x, z + sz * 0.2); head('ew', sx > 0 ? Math.PI / 2 : -Math.PI / 2, x + sx * 0.2, z);
+    }
+    g.visible = false; G.scene.add(g); return { g, m, node: -1 };
   }
 }

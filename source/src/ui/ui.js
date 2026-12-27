@@ -680,7 +680,7 @@ export const UI = {
     const w = { clear: '☀', cloudy: '☁', rain: '🌧', fog: '🌫' }[G.sky.weather];
     const od = districtAt(me.pos.x, me.pos.z);
     const region = od ? od.name : POIS.length ? (() => { const r = REGIONS.find(r => me.pos.x >= r.x0 && me.pos.x < r.x1 && me.pos.z >= r.z0 && me.pos.z < r.z1 && !(r.id === 'highway' && Math.abs(me.pos.x) < 650 && Math.abs(me.pos.z) < 650)); return r ? r.name : 'Mountain Region'; })() : '';
-    $('#clock').innerHTML = `${G.sky.clockString()} ${w} · Day ${G.campaign.day}<br><span class="small dim">${region}</span>`;
+    { const se = G.sky.season?.(); $('#clock').innerHTML = `${G.sky.clockString()} ${w} · Day ${G.campaign.day}<br><span class="small dim">${G.sky.dayName?.() || ''} · ${se ? se.icon + ' ' + se.name : ''}</span><br><span class="small dim">${region}</span>`; }
     const sp = $('#speedo'); if (me.vehicle) { sp.classList.remove('hidden'); sp.innerHTML = `<b>${Math.round(Math.abs(me.vehicle.speed) * 3.6)}</b> km/h<br><span class="small">${me.vehicle.def.name}${me.vehicle.health < 50 ? ' · <span style="color:#f66">damaged</span>' : ''}</span>`; } else sp.classList.add('hidden');
     const mp = $('#mp'); if (G.net) { mp.classList.remove('hidden'); const L = G.net.lobby; mp.innerHTML = `🌐 Room <b>${esc(G.net.code)}</b> · ${['', 'Solo', 'Duo', 'Trio', 'Squad'][L.players.filter(p => p.connected).length]}<br>` + L.players.map(p => `${p.connected ? '🟢' : '🔴'} ${esc(p.name)} (${CHAR[p.char]?.short})${p.host ? ' host' : p.ping ? ' ' + p.ping + 'ms' : ''}`).join('<br>'); } else mp.classList.add('hidden');
   },

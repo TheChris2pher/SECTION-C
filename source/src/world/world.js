@@ -695,7 +695,7 @@ export class World {
       else { leaf.setMatrixAt(nl, mat4(x, y + 3.6 * s, z, r() * 6, s * 1.2, s, s * 1.2)); leaf.setColorAt(nl++, cc.setHSL(0.22 + r() * 0.08, 0.45, 0.22 + r() * 0.1)); }
       if (y < 5) this.addCollider(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 3);
     }
-    pine.count = np; leaf.count = nl;
+    pine.count = np; leaf.count = nl; this.leafMat = leaf.material;
     if (HD.on) { HD.windify(leaf.material, 0.22, 1.8); HD.windify(pine.material, 0.16, 2.5); }
     for (const m of [trunk, leaf, pine]) { m.castShadow = true; m.receiveShadow = true; this.group.add(m); }
   }
