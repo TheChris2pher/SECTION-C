@@ -50,7 +50,7 @@ async function boot() {
   UI.loading('Building the city of Mahanagar…', 0.2); await frame();
   G.world = new World(1337).build(G.scene);
   UI.loading('Lighting the valley…', 0.6); await frame();
-  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; Banter.init();
+  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; G.Dialogue = Dialogue; Banter.init();
   UI.loading('Loading real-sky lighting and 3D people…', 0.7); await frame(); await Promise.all([loadHumanAssets(), loadModels()]); Realism.init(r, G.scene); G.Realism = Realism; G.sky.sun.shadow.mapSize.set(G.settings.shadowSize, G.settings.shadowSize);
   G.campaign = newCampaign(); G.campaign.time = 17 * 60 + 30; // menu backdrop at golden hour
   UI.loading('Starting traffic and people…', 0.8); await frame();

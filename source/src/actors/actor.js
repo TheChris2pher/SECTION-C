@@ -64,7 +64,7 @@ export class Actor {
     if (this.downT > 0 && !this.vehicle) { this.state = 'down'; this.speed = 0; }
     this.landK = Math.max(0, this.landK - dt * 4);
     const fid = (this.control === 'ai' && this.state === 'idle' && !this.task) ? this.def.idle : null;
-    this.model.animate(dt, this.interacting > 0 ? 'interact' : this.state, this.vehicle ? 0 : this.speed, { ground: !this.vehicle && G.actors?.[G.localId] && G.actors[G.localId].pos.distanceToSquared(this.pos) < 2000 ? G.world.height : null, steer: this.vehicle?.steer, landK: this.landK, fidget: fid, talk: this.talking, photo: this.photo, headPitch: this.headPitch, aim: (this.aimK || 0) > 0.25 && !this.vehicle && !(this.downT > 0), gun: this.weapon, firing: (this.shootT || 0) > 0, reload: this === G.actors[G.localId] && Combat.reloading === this.weapon && this.reloadT > 0, melee: this.slapT > 0 && /fists|lathi/.test(this.weapon || 'fists') ? 1 : 0, meleeAlt: (this.meleeN || 0) % 2, revive: this.reviving, aimPitch: this === G.actors[G.localId] ? -Cam.pitch * 0.9 + 0.05 : (this.aimPitch || 0), slap: this.slapT > 0 ? 1 - this.slapT / 0.45 : 0, hit: this.hitT > 0 ? 1 - this.hitT / 0.5 : 0 });
+    this.model.animate(dt, this.interacting > 0 ? 'interact' : this.state, this.vehicle ? 0 : this.speed, { gesture: (this.gestureT = Math.max(0, (this.gestureT || 0) - dt)) > 0 ? this.gesture : null, ground: !this.vehicle && G.actors?.[G.localId] && G.actors[G.localId].pos.distanceToSquared(this.pos) < 2000 ? G.world.height : null, steer: this.vehicle?.steer, landK: this.landK, fidget: fid, talk: this.talking, photo: this.photo, headPitch: this.headPitch, aim: (this.aimK || 0) > 0.25 && !this.vehicle && !(this.downT > 0), gun: this.weapon, firing: (this.shootT || 0) > 0, reload: this === G.actors[G.localId] && Combat.reloading === this.weapon && this.reloadT > 0, melee: this.slapT > 0 && /fists|lathi/.test(this.weapon || 'fists') ? 1 : 0, meleeAlt: (this.meleeN || 0) % 2, revive: this.reviving, aimPitch: this === G.actors[G.localId] ? -Cam.pitch * 0.9 + 0.05 : (this.aimPitch || 0), slap: this.slapT > 0 ? 1 - this.slapT / 0.45 : 0, hit: this.hitT > 0 ? 1 - this.hitT / 0.5 : 0 });
     this.shootT = Math.max(0, (this.shootT || 0) - dt); this.slapT = Math.max(0, (this.slapT || 0) - dt); this.hitT = Math.max(0, (this.hitT || 0) - dt);
     this.interacting = Math.max(0, this.interacting - dt);
     this.tag.visible = !G.cinematic && this !== G.actors[G.localId] && G.camera.position.distanceTo(this.pos) > 5;
@@ -73,28 +73,36 @@ export class Actor {
 
 // ---------------------------------------------------------------------------
 export const Cam = {
-  yaw: 0, pitch: 0.25, mode: 'third', dist: 5.5, cur: new THREE.Vector3(), look: new THREE.Vector3(), cine: null, shake: 0, init: false,
+  yaw: 0, pitch: 0.12, mode: 'third', dist: null, cur: new THREE.Vector3(), look: new THREE.Vector3(), cine: null, shake: 0, init: false,
   update(dt, a) {
     const cam = G.camera, s = G.settings;
+    if (this.dist == null) this.dist = s.camDist ?? 3.8;
     const m = Input.mouse(), sens = 0.0022 * s.mouseSens, p = Input.pad;
     if (!G.uiBlocking) {
       this.yaw -= m.dx * sens; this.pitch += m.dy * sens * (s.invertY ? -1 : 1);
       if (p) { if (Math.abs(p.rx) > 0.15) this.yaw -= p.rx * dt * 2.6 * s.padSens; if (Math.abs(p.ry) > 0.15) this.pitch += p.ry * dt * 2 * s.padSens * (s.invertY ? -1 : 1); }
-      this.dist = clamp(this.dist + m.wheel * 0.6, 2.5, 12);
+      this.dist = clamp(this.dist + m.wheel * 0.5, 2.2, 10);
     }
     this.pitch = clamp(this.pitch, -1.2, 1.25);
-    if (this.cine) { // dialogue / cinematic framing
-      cam.position.lerp(this.cine.pos, Math.min(1, dt * 3)); this.look.lerp(this.cine.look, Math.min(1, dt * 4)); cam.lookAt(this.look); return;
+    if (this.cine) { // dialogue / cinematic framing: hard cut at the start of a shot, then a slow dolly
+      const c = this.cine;
+      if (c.cut) { c.cut = false; c.t = 0; cam.position.copy(c.pos); this.look.copy(c.look); }
+      else if (c.drift) { c.t += dt; cam.position.copy(c.pos).addScaledVector(c.drift, Math.min(c.t, 8)); this.look.lerp(c.look, Math.min(1, dt * 4)); }
+      else { cam.position.lerp(c.pos, Math.min(1, dt * 3)); this.look.lerp(c.look, Math.min(1, dt * 4)); }
+      if (c.fov && Math.abs(cam.fov - c.fov) > 0.05) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
+      cam.lookAt(this.look); this.init = false; return;
     }
     const fp = this.mode === 'first';
     a.model.setHeadVisible(!fp);
-    let target, dist = this.dist, h = 1.65;
+    let target, dist = this.dist, h = 1.52;   // GTA V style: shoulder-height pivot, character left of centre
     this.aimK = lerp(this.aimK || 0, Combat.aiming && !a.vehicle ? 1 : 0, Math.min(1, dt * 10));
-    const wz = Combat.aiming && Combat.weaponDef?.(a)?.zoom; const fovW = wz ? wz : s.fov - this.aimK * 18; if (Math.abs(cam.fov - fovW) > 0.05) { cam.fov = lerp(cam.fov, fovW, Math.min(1, dt * 12)); cam.updateProjectionMatrix(); }
-    dist = lerp(dist, 2.1, this.aimK);
+    const wz = Combat.aiming && Combat.weaponDef?.(a)?.zoom; const vk = a.vehicle ? Math.min(1, Math.abs(a.vehicle.speed) / a.vehicle.def.max) : 0, run = !a.vehicle && a.state === 'sprint' ? 1 : 0;
+    this.runK = lerp(this.runK || 0, run, Math.min(1, dt * 3));
+    const fovW = wz ? wz : s.fov - this.aimK * 16 + vk * 10 + this.runK * 5; if (Math.abs(cam.fov - fovW) > 0.05) { cam.fov = lerp(cam.fov, fovW, Math.min(1, dt * 12)); cam.updateProjectionMatrix(); }
+    dist = lerp(dist, 1.7, this.aimK);
     if (a.vehicle) {
-      const v = a.vehicle; target = v.pos.clone(); target.y += v.def.camH;
-      dist = v.def.camD;
+      const v = a.vehicle; target = v.pos.clone(); target.y += v.def.camH * 0.82;
+      dist = v.def.camD * 0.88 + vk * 1.4;   // pulls back a little with speed
       // auto-recentre behind vehicle when moving and mouse idle
       if (Math.abs(m.dx) < 1 && Math.abs(v.speed) > 3 && !(p && Math.abs(p.rx) > 0.15)) this.yaw += angDiff(this.yaw, v.yaw + Math.PI) * Math.min(1, dt * 2);
       if (fp) { const sp = v.seatPos(a.seat); target = sp.clone(); target.y += 1.15; }
@@ -110,13 +118,13 @@ export const Cam = {
     a.headPitch = null;
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     // over-the-shoulder offset on foot
-    const side = a.vehicle ? 0 : 0.45 + (this.aimK || 0) * 0.3, right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const side = a.vehicle ? 0 : 0.58 + (this.aimK || 0) * 0.12, right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const pivot = target.clone().addScaledVector(right, -side);
     let d = G.world.raycast(pivot, off, dist); d = Math.max(0.6, d - 0.3);
     const want = pivot.clone().addScaledVector(off, d);
     const gy = G.world.height(want.x, want.z) + 0.4; if (want.y < gy) want.y = gy;
     if (!this.init) { this.cur.copy(want); this.init = true; }
-    this.cur.lerp(want, Math.min(1, dt * (a.vehicle ? 8 : 14)));
+    this.cur.lerp(want, Math.min(1, dt * (a.vehicle ? 7 : 10)));
     if (this.cur.distanceTo(want) > 30) this.cur.copy(want);
     cam.position.copy(this.cur);
     if (this.shake > 0 && !s.reduceMotion) { cam.position.x += (Math.random() - 0.5) * this.shake; cam.position.y += (Math.random() - 0.5) * this.shake; this.shake *= 0.9; }

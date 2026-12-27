@@ -386,6 +386,7 @@ export class RealHuman {
     else if (state === 'phone') mx = X('phone');
     else if (state === 'crouch') mx = X(speed > 0.3 ? 'crouch_walk' : 'crouch_idle');
     else if (state === 'air' && this.B?.hf) { mx = X('jump'); once = true; }
+    else if (extra.gesture && speed < 0.6 && !seated) mx = X(extra.gesture);   // dialogue gestures (wave, taunt…)
 
     else if (extra.reload && !seated) mx = X('reload');
     else if (extra.melee > 0) { mx = X(extra.meleeAlt ? 'cross_punch' : 'punch'); }

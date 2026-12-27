@@ -57,6 +57,14 @@ export const UI = {
     G.events.on('npcTalk', (n, lines) => this.localTalk('Passer-by', lines, n));
     G.events.on('chatter', (t) => this.bark(`Passer-by: "${t}"`, '#cfc8b8'));
     G.events.on('dialogue', (line) => this.subtitle(line));
+    // movie letterbox during dialogue scenes
+    { const mk = (top) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;left:0;right:0;${top ? 'top' : 'bottom'}:0;height:0;background:#000;z-index:2;pointer-events:none;transition:height .45s ease`; document.body.appendChild(d); return d; };
+      const t = mk(true), b = mk(false);
+      const st = document.createElement('style'); st.textContent = 'body.cinema #hud > * { opacity: 0; transition: opacity .4s; pointer-events: none; } #cinesub { position: fixed; left: 0; right: 0; bottom: 0; height: 11vh; display: flex; align-items: center; justify-content: center; z-index: 3; color: #f2f2f2; font: 600 clamp(14px, 2.2vh, 22px)/1.35 system-ui, sans-serif; text-align: center; padding: 0 6vw; opacity: 0; transition: opacity .3s; cursor: pointer; } body.cinema #cinesub { opacity: 1; } #cinesub b { margin-right: .45em; }';
+      const cs = document.createElement('div'); cs.id = 'cinesub'; document.body.appendChild(cs);
+      cs.addEventListener('click', () => Dialogue.advance());
+      G.events.on('dialogue', (line) => { cs.innerHTML = line ? `<span><b style="color:${line.color}">${esc(line.name)}:</b>${esc(line.text)}</span>` : ''; }); document.head.appendChild(st);
+      G.events.on('letterbox', (on) => { t.style.height = b.style.height = on ? '11vh' : '0'; document.body.classList.toggle('cinema', !!on); }); }
     G.events.on('missionStart', (m) => this.toast(`Chapter ${m.ch} — ${m.title}`, true));
     G.events.on('missionComplete', (m, r) => { this.toast(`✔ ${m.title} — +${r.xp} XP, +Rs ${r.money}`, true); if (G.campaign.ending && (m.id === MAIN[MAIN.length - 1].id)) setTimeout(() => this.open('ending'), 2500); });
     G.events.on('missionFail', (t) => this.toast('✖ ' + t + ' Retrying…', true));

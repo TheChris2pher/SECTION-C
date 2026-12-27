@@ -10,6 +10,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { LUTPass } from 'three/examples/jsm/postprocessing/LUTPass.js';
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { G } from '../core/ctx.js';
 import hdrCity from '@pmndrs/assets/hdri/city.exr.js';
 import hdrSunset from '@pmndrs/assets/hdri/sunset.exr.js';
@@ -105,6 +106,10 @@ export const Realism = {
     }
     if (this.bloom) {   // daylight: only truly bright things bloom (no milky haze); night: lamps, windows, neon glow
       const n = 1 - day; this.bloom.threshold = 1.6 - 0.75 * n; this.bloom.strength = 0.22 + n * (G.settings.preset === 'high' || G.settings.preset === 'ultra' ? 0.45 : 0.2); this.bloom.radius = 0.45; }
+    if (this.bokeh) {   // depth of field on the speaker during dialogue scenes
+      const t = G.dofTarget; this.bokeh.enabled = !!t;
+      if (t) { const head = t.pos.clone(); head.y += 1.55; this.bokeh.uniforms.focus.value = G.camera.position.distanceTo(head); }
+    }
     if (this.rays) {   // sun shafts only when the sun is up and on screen
       const sv = G.sky?.sunVec, cam = G.camera; let k = 0;
       if (sv && day > 0.2 && sv.y > 0.02) {
@@ -124,6 +129,7 @@ export const Realism = {
     if (s.ao) { const ao = new GTAOPass(this.scene, G.camera, size.x, size.y); ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.8; c.addPass(ao); }
     const hi = s.preset === 'high' || s.preset === 'ultra';
     if (hi) { this.rays = new ShaderPass(GodRays); c.addPass(this.rays); } else this.rays = null;
+    if (hi) { this.bokeh = new BokehPass(this.scene, G.camera, { focus: 3, aperture: 0.0035, maxblur: 0.009 }); this.bokeh.enabled = false; c.addPass(this.bokeh); } else this.bokeh = null;
     const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.5, 0.85); c.addPass(bloom); this.bloom = bloom;
     c.addPass(new OutputPass());
     this.lut = new LUTPass({ lut: buildLUT(GRADES.day), intensity: 1 }); this.lutKey = -1; c.addPass(this.lut);

@@ -32,9 +32,9 @@ export function recommendPreset() {
 export function defaultSettings() {
   const preset = recommendPreset();
   return {
-    preset, ...PRESETS[preset], fpsLimit: 60, fov: 70,
+    preset, ...PRESETS[preset], fpsLimit: 60, fov: 55,
     master: 0.8, music: 0.45, radio: 0, sfx: 0.8, dialogue: 1.0, voicesOn: true, npcVoices: true,
-    mouseSens: 1.0, padSens: 1.0, invertY: false, cameraMode: 'third', camDist: 5.5,
+    mouseSens: 1.0, padSens: 1.0, invertY: false, cameraMode: 'third', camDist: 3.8,
     subtitleSize: 18, subtitleBg: true, uiScale: 1.0, colorblind: false, reduceMotion: false,
     aiDifficulty: 'normal', touchMode: 'auto', gpsRoute: true, aimAssist: 'auto', lang: 'en', binds: { ...DEFAULT_BINDS }, playerName: 'Player' + Math.floor(Math.random() * 900 + 100),
     peerHost: '', peerPort: '', peerPath: '/', peerSecure: true, turnUrl: '', turnUser: '', turnPass: '',
@@ -44,6 +44,7 @@ export function defaultSettings() {
 export function loadSettings() {
   const s = { ...defaultSettings(), ...(store.get('mahanagar_settings') || {}) };
   s.binds = { ...DEFAULT_BINDS, ...(s.binds || {}) }; delete s.binds.caseboard; delete s.clueMarkers;
+  if (!s.camV2) { if (s.fov === 70) s.fov = 55; if (s.camDist === 5.5) s.camDist = 3.8; s.camV2 = true; }   // GTA-style close camera
   G.settings = s; return s;
 }
 export function saveSettings() { store.set('mahanagar_settings', G.settings); G.events.emit('settings'); }
