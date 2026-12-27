@@ -49,7 +49,10 @@ export const Cutscene = {
         const f = G.world.freeSpot(c.x + from.x * back + side.x * lat, c.z + from.z * back + side.z * lat, 0.6); a.place(f.x, f.z, Math.atan2(-from.x, -from.z)); a.speed = 0; });
       this.cur.from = from;
       G.events.emit('fade', 0.6);
-    } else this.startTalk();
+    } else {   // already on the spot: everyone takes their mark at once, facing the group (no wandering into place)
+      cast.forEach((a, i) => { a.place(marks[i].x, marks[i].z, Math.atan2(c.x - marks[i].x, c.z - marks[i].z)); a.speed = 0; });
+      this.startTalk();
+    }
   },
   // ---- acting: what people DO while they talk (hand things over, plan over a map, drink, call, pace)
   beat(line) {
@@ -59,19 +62,19 @@ export const Cutscene = {
     const t = String(line.text), low = t.toLowerCase();
     const others = [...cur.cast, ...cur.npcs].filter(x => x !== a);
     const lis = (Dialogue.pair && Dialogue.pair.find(x => x && x !== a)) || others[0];
-    cur.spk = a; cur.act = null; cur.lineT = 0;
+    cur.spk = a; cur.act = null; cur.lineT = 0; cur.lineN = (cur.lineN || 0) + 1;
+    if (!cur.tableObj && !cur.walkDone && cur.lineN === 2 && cur.spec.lines.length >= 4 && cur.cast.length >= 2 && !cur.npcs.length) this.startWalk();
+    if (cur.walk?.on && cur.lineN >= cur.spec.lines.length) this.stopWalk();
     if (!cur.gaveN) cur.gaveN = 0;
     if (/\b(plan|map|route|target|guards?|vault|step one|entrance|escape route|naksa|yojana|timing|cameras?|layout|shift change)\b/i.test(t)) { this.table(); cur.act = { k: 'point', a, t: 0 }; return; }
     const GIVE = /\b(take (this|it|these)|here(,| you go| take)|here'?s (the|your|a)|for you|keys?|envelope|lau|liu|yo lau|samaa)\b/i;
-    if (lis && GIVE.test(t) && cur.gaveN < 3) {
+    if (false && lis && GIVE.test(t) && cur.gaveN < 3) {
       const kind = /keys?|chabi/i.test(t) ? 'keys' : /gun|pistol|banduk|piece/i.test(t) ? 'pistol' : /cash|money|paisa|rs\b|rupees|lakh/i.test(t) ? 'cash' : /bag|jhola/i.test(t) ? 'bag' : 'envelope';
       cur.gaveN++; cur.act = { k: 'give', a, b: lis, prop: this.prop(kind), t: 0 }; return;
     }
     if (/\b(chiya|tea|coffee|drink|raksi|beer|whisk(e)?y|cheers)\b/i.test(low)) { const d = Math.random() < 0.5 ? a : (lis || a); d.gesture = 'drink'; d.gestureT = 3.2; }
     else if (/\b(call(ed)?|phone|ring|message|text (him|her|me)|fon)\b/i.test(low)) { a.gesture = 'phone'; a.gestureT = 3.0; }
     else if (/\b(guns?|weapons?|ammo|rifles?|load up|banduk|goli|armed|khukuri)\b/i.test(low) && lis) { const r = others[Math.floor(Math.random() * others.length)] || lis; r.gesture = 'reload'; r.gestureT = 2.4; }
-    if (/!/.test(t) && a.speed < 0.3 && Math.random() < 0.6) cur.act = { k: 'pace', a, t: 0 };
-    else if (/\.\.\.|…/.test(t)) cur.act = { k: 'turn', a, t: 0 };
   },
   prop(kind) {
     const M = (c, r = 0.6, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
@@ -117,12 +120,8 @@ export const Cutscene = {
       const ph = (a.id || a.name || '').length;
       const pose = [];
       if (lean && a.speed < 0.3) pose.push(['Spine1', lean, 0, 0]);
-      if (a === cur.spk && a.talking && !(A && A.a === a && A.k !== 'pace')) { // talking hands
-        const k = 0.5 + 0.5 * Math.sin(T * 2.1 + ph), j = Math.sin(T * 3.3 + ph * 2);
-        pose.push(['RightArm', 0.35 + 0.25 * k, 0, -0.1], ['RightForeArm', 0.9 + 0.35 * j, 0, -0.25 * k]);
-        if (Math.sin(T * 0.7 + ph) > 0.2) pose.push(['LeftArm', 0.3 + 0.2 * (1 - k), 0, 0.1], ['LeftForeArm', 0.8 + 0.3 * k, 0, 0.2]);
-        pose.push(['Head', 0.06 * j, 0, 0]);
-      } else if (a !== cur.spk && a.speed < 0.3) pose.push(['Head', 0.05 * Math.max(0, Math.sin(T * 1.9 + ph)), 0, 0]); // listening nods
+      if (a === cur.spk && a.talking) pose.push(['Head', 0.05 * Math.sin(T * 2.3 + ph), 0.04 * Math.sin(T * 1.1 + ph), 0]);
+      else if (a.speed < 0.3) pose.push(['Head', 0.04 * Math.max(0, Math.sin(T * 1.7 + ph)), 0, 0]); // listening nods
       a.pose = pose;
     }
     if (!A) return;
@@ -156,6 +155,40 @@ export const Cutscene = {
       const a = A.a, away = Math.atan2(a.pos.x - cur.c.x, a.pos.z - cur.c.z); if (A.t < 2.2) a.yaw += Math.atan2(Math.sin(away - a.yaw), Math.cos(away - a.yaw)) * Math.min(1, dt * 3); else cur.act = null;
     }
   },
+  // walk and talk: the group strolls side by side along the street while the camera tracks backwards in front of them
+  startWalk() {
+    const cur = this.cur, c = cur.c, N = G.world.nodes; let best = null, bd = 1e9;
+    for (const a of N) for (const j of a.n || []) { const b = N[j]; if (!b) continue; const vx = b.x - a.x, vz = b.z - a.z, L2 = vx * vx + vz * vz; const t = Math.max(0, Math.min(1, ((c.x - a.x) * vx + (c.z - a.z) * vz) / L2)); const d = Math.hypot(a.x + vx * t - c.x, a.z + vz * t - c.z); if (d < bd) { bd = d; best = [vx, vz]; } }
+    if (!best || bd > 40) return;
+    const L = Math.hypot(best[0], best[1]);
+    for (const sgn of [1, -1]) { const dir = V3(best[0] / L * sgn, 0, best[1] / L * sgn); let ok = true;
+      for (let k = 2; k <= 22 && ok; k += 2) for (const off of [-1.2, 0, 1.2]) { const p = V3(c.x + dir.x * k + dir.z * off, c.y + 1, c.z + dir.z * k - dir.x * off); const q = p.clone(); if (G.world.collide(q, 0.4, c.y + 0.3)) ok = false; }
+      if (ok) { cur.walk = { on: true, dir, side: V3(dir.z, 0, -dir.x), lead: V3(c.x, c.y, c.z), dist: 0 }; return; } }
+  },
+  stopWalk() {
+    const cur = this.cur, w = cur.walk; if (!w) return; w.on = false; cur.walkDone = true;
+    cur.c = w.lead.clone(); const n = cur.cast.length;   // gather again, facing each other
+    cur.cast.forEach((a, i) => { const ang = Math.atan2(w.dir.x, w.dir.z) + Math.PI / 2 + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 2.6); const f = G.world.freeSpot(cur.c.x + Math.sin(ang) * 1.6, cur.c.z + Math.cos(ang) * 1.6, 0.5); cur.marks[i] = V3(f.x, H(f.x, f.z), f.z); });
+    Cam.cine = null; cur.checked = null;
+  },
+  walkTalk(dt) {
+    const cur = this.cur, w = cur.walk, n = cur.cast.length, sp = 1.25;
+    w.lead.addScaledVector(w.dir, sp * dt); w.dist += sp * dt; w.lead.y = H(w.lead.x, w.lead.z);
+    const mid = V3(0, 0, 0);
+    cur.cast.forEach((a, i) => { const off = (i - (n - 1) / 2) * 0.95, slot = w.lead.clone().addScaledVector(w.side, off);
+      const dx = slot.x - a.pos.x, dz = slot.z - a.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.15) a.move(dt, dx + w.dir.x * 0.6, dz + w.dir.z * 0.6, d > 1.2 ? 'run' : 'walk'); else a.move(dt, w.dir.x, w.dir.z, 'walk');
+      mid.add(a.pos); });
+    mid.multiplyScalar(1 / n);
+    // reverse tracking shot, a little to the side, looking at whoever speaks
+    const spk = cur.spk && cur.cast.includes(cur.spk) ? cur.spk : null;
+    let want = mid.clone().addScaledVector(w.dir, 4.4).addScaledVector(w.side, w.camSide ?? 0.9).add(V3(0, 1.55, 0));
+    { const q = want.clone(); if (G.world.collide(q, 0.5, want.y - 1) || G.world.raycast(mid.clone().add(V3(0, 1.5, 0)), want.clone().sub(mid).setY(0).normalize(), 4.6) < 4.4) { w.camSide = -(w.camSide ?? 0.9) * 0.5; want = mid.clone().addScaledVector(w.dir, 4.2).addScaledVector(w.side, w.camSide).add(V3(0, 1.55, 0)); } }
+    cur.track = (cur.track && Cam.cine?.walking ? cur.track : want.clone()).lerp(want, Math.min(1, dt * 3));
+    const lk = (spk ? spk.pos.clone() : mid.clone()).add(V3(0, 1.5, 0)); cur.lookW = (cur.lookW || lk.clone()).lerp(lk, Math.min(1, dt * 2.5));
+    Cam.cine = { exact: true, walking: true, pos: cur.track.clone(), look: cur.lookW.clone(), fov: 40 }; G.dofTarget = spk || cur.cast[0];
+    if (w.dist > 24) this.stopWalk();
+  },
   clearShot() {
     const cur = this.cur, sh = Cam.cine; if (!sh || sh.exact || sh === cur.checked || !cur.spk) return; cur.checked = sh;
     const s = cur.spk, head = s.pos.clone().add(V3(0, 1.55, 0));
@@ -179,7 +212,13 @@ export const Cutscene = {
     cur.t += dt;
     if (skipReq || Input.padPressed?.has(1) || Input.padPressed?.has(9)) { skipReq = false; return this.skip(); }
     const { c, cast, marks } = cur;
-    const walkTo = (a, m) => { const dx = m.x - a.pos.x, dz = m.z - a.pos.z, d = Math.hypot(dx, dz); if (d > 0.25) { a.move(dt, dx, dz, 'walk'); return false; } a.move(dt, 0, 0); return true; };
+    // walk to a mark; if a wall stops progress, that spot becomes the mark (nobody circles around a point)
+    const walkTo = (a, m) => { const dx = m.x - a.pos.x, dz = m.z - a.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.5) { const before = d; a.move(dt, dx, dz, 'walk'); const after = Math.hypot(m.x - a.pos.x, m.z - a.pos.z);
+        a._csStall = after > before - 0.004 ? (a._csStall || 0) + dt : 0; if (a._csStall > 0.6) { m.x = a.pos.x; m.z = a.pos.z; a._csStall = 0; return true; } return false; }
+      a.move(dt, 0, 0); return true; };
+    // one owner of facing: the speaker looks at the listener, everyone else looks at the speaker
+    const lookAt = (a, t, k = 3) => { if (!t || a.speed > 0.3) return; const want = Math.atan2(t.pos.x - a.pos.x, t.pos.z - a.pos.z); a.yaw += Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)) * Math.min(1, dt * k); };
     const faceC = (a, k = 4) => { const want = Math.atan2(c.x - a.pos.x, c.z - a.pos.z); a.yaw += Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)) * Math.min(1, dt * k); };
     if (cur.phase === 'drone') {   // establishing: high, slow, descending glide towards the spot
       const u = ease(Math.min(1, cur.t / 4.2)), ang = cur.spec.seed ?? 0.8;
@@ -197,20 +236,13 @@ export const Cutscene = {
         cur.track = V3(f.x, H(f.x, f.z) + 0.75, f.z); }
       cur.look = (cur.look || mid.clone()).lerp(mid, Math.min(1, dt * 3));
       Cam.cine = { exact: true, pos: cur.track.clone().add(V3(0, Math.min(cur.t, 6) * 0.08, 0)), look: cur.look.clone(), fov: 40 };
-      if (all || cur.t > 7) { cast.forEach((a, i) => { a.pos.copy(marks[i]); faceC(a, 99); }); this.startTalk(); }
-    } else if (cur.phase === 'talk') {   // life between lines: listeners shift around now and then
-      cur.moveT -= dt;
-      const spk = Dialogue.cur?.spk;
-      const busy = cur.act && (cur.act.k === 'give' || cur.act.k === 'pace' || cur.act.k === 'turn') ? cur.act.a : null;
-      cast.forEach((a, i) => { if (a === busy || (cur.pace && cur.pace.a === a)) return; if (cur.act?.k === 'give' && cur.act.b === a && cur.act.arrived) { a.move(dt, 0, 0); return; } walkTo(a, marks[i]); if (a.speed < 0.2) faceC(a, 3); });
-      this.act(dt); this.clearShot();
-      if (cur.pace) { if (walkTo(cur.pace.a, cur.pace.to)) { marks[cast.indexOf(cur.pace.a)] = cur.pace.to; cur.pace = null; } }
-      else if (cur.moveT <= 0 && cast.length > 1 && !cur.act && !cur.tableObj) {
-        cur.moveT = 4 + Math.random() * 3;
-        const cands = cast.filter(a => a.id !== spk && a !== G.actors[G.localId]); const a = cands[Math.floor(Math.random() * cands.length)];
-        if (a) { const i = cast.indexOf(a), m = marks[i], rel = m.clone().sub(c), ang = Math.atan2(rel.x, rel.z) + (Math.random() < 0.5 ? -0.35 : 0.35), r = rel.length() * (0.9 + Math.random() * 0.25);
-          const f = G.world.freeSpot(c.x + Math.sin(ang) * r, c.z + Math.cos(ang) * r, 0.5); cur.pace = { a, to: V3(f.x, H(f.x, f.z), f.z) }; }
-      }
+      if (all || cur.t > 5) { cast.forEach((a, i) => { a.pos.copy(marks[i]); faceC(a, 99); }); this.startTalk(); }
+    } else if (cur.phase === 'talk') {
+      const spk = cur.spk, lis = Dialogue.pair?.find(x => x && x !== spk) || cast.find(x => x !== spk);
+      if (cur.walk && cur.walk.on) this.walkTalk(dt);
+      else cast.forEach((a, i) => { walkTo(a, marks[i]); lookAt(a, a === spk ? lis : spk || null); });
+      for (const n of cur.npcs) { n.speed = 0; lookAt(n, n === spk ? lis : spk); }
+      this.act(dt); if (!(cur.walk && cur.walk.on)) this.clearShot();
     } else if (cur.phase === 'outro') {   // crane up and back, mission title
       if (cur.t < dt * 1.5) { G.events.emit('missionTitle', { title: cur.spec.title, sub: cur.spec.sub }); Dialogue.cinema(false); G.events.emit('letterbox', true); }
       const u = ease(Math.min(1, cur.t / 3.6)), ang = (cur.spec.seed ?? 0.8) + 2.4;

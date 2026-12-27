@@ -29,7 +29,7 @@ export const Dialogue = {
     this.show(line); G.net?.broadcast({ t: 'dlg', line });
     this.setTalking(this.cur.spk, true); this.frame(this.cur.spk);
     const sa = G.actors[this.cur.spk] || G.npcs?.named.get(this.cur.spk);
-    if (sa) { const t = this.cur.text; if (/^(namaste|hello|hey|oi|hi)\b/i.test(t)) { sa.gesture = 'wave'; sa.gestureT = 2.2; } else if (/!/.test(t) && /(come on|let's go|jau|hit|kill|maar|now!|yes!)/i.test(t)) { sa.gesture = 'taunt'; sa.gestureT = 2.0; } }
+    if (sa) { const t = this.cur.text; if (!G.cutscene && /^(namaste|hello|hey|oi|hi)\b/i.test(t)) { sa.gesture = 'wave'; sa.gestureT = 2.2; } else if (/!/.test(t) && /(come on|let's go|jau|hit|kill|maar|now!|yes!)/i.test(t)) { sa.gesture = 'taunt'; sa.gestureT = 2.0; } }
   },
   show(line) { line = { ...line, text: tr(line.text) }; G.events.emit('dialogue', line); const n = G.npcs?.named.get(line.spk); Audio.speak(CHAR[line.spk] ? line.spk : 'npc', line.text, n ? { ...n.voice, slot: 4 + (n.voice.pitch * 10 | 0) } : { pitch: 0.9, slot: 5 }); G.dialogueActive = true; },
   setTalking(spk, v) { const a = G.actors[spk] || G.npcs?.named.get(spk); if (a) a.talking = v; },
@@ -74,13 +74,14 @@ export const Dialogue = {
     this.shot(sh, a);
   },
   shot(sh, a) {
+    if (G.cutscene?.walk?.on) return;   // walk-and-talk keeps its tracking camera
     Cam.cine = { ...sh, cut: true, t: 0 };
     G.dofTarget = a; this.cinema(true);
   },
   cinema(on) { if (this.cinemaOn !== on) { this.cinemaOn = on; if (!G.cutscene) G.cinematic = on; G.events.emit('letterbox', on || !!G.cutscene); } if (!on) { G.dofTarget = null; this.sideSign = null; this.shotN = 0; this.lastSpk = null; this.pair = null; } },
   // speaker and listener turn to face each other; small gestures on greetings / strong lines
   face(dt) {
-    if (!this.pair || !this.pair[1]) return;
+    if (G.cutscene || !this.pair || !this.pair[1]) return;   // in cutscenes the director handles facing
     const [a, b] = this.pair;
     for (const [x, y] of [[a, b], [b, a]]) {
       if (!x || x.vehicle || (x.speed || 0) > 0.6 || x === G.actors[G.localId] && !this.cine) continue;
