@@ -1,8 +1,10 @@
 """MAHANAGAR voice pack maker.
 
 Turns voices/lines.json into natural-sounding MP3s with Microsoft's free neural voices
-(the same voices Edge's "Read aloud" uses): Nepali (Sagar / Hemkala) and Indian English
-(Prabhat / Neerja). Each character gets their own pitch and speed.
+(the same voices Edge's "Read aloud" uses): Sagar / Hemkala
+for Nepali; British, American, Irish and Indian English voices cast per character, with pitch,
+speed and loudness following the emotion of each line. Lines whose voice changed are remade
+(voices/manifest.json remembers how each file was made).
 
 Run once from the game folder (needs Python 3.9+ and internet):
     pip install edge-tts
@@ -17,6 +19,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = HERE if os.path.exists(os.path.join(HERE, 'voices', 'lines.json')) else os.path.abspath(os.path.join(HERE, '..', '..'))
 VOICES = os.path.join(ROOT, 'voices')
 
+MANIFEST_PATH = os.path.join(VOICES, 'manifest.json')
+try:
+    MANIFEST = json.load(open(MANIFEST_PATH, encoding='utf-8'))
+except Exception:
+    MANIFEST = {}  # no manifest yet: every line is (re)made with its current voice
+
 try:
     import edge_tts
 except ImportError:
@@ -25,14 +33,16 @@ except ImportError:
 
 async def one(item, sem, stats):
     out = os.path.join(VOICES, item['lang'], item['f'] + '.mp3')
-    if os.path.exists(out) and os.path.getsize(out) > 500:
+    sig = '|'.join([item['voice'], item['pitch'], item['rate'], item.get('volume', '+0%'), item['text']])
+    mk = item['lang'] + '/' + item['f']
+    if os.path.exists(out) and os.path.getsize(out) > 500 and MANIFEST.get(mk) == sig:
         stats['skip'] += 1; return
     async with sem:
         for attempt in range(4):
             try:
-                c = edge_tts.Communicate(item['text'], item['voice'], rate=item['rate'], pitch=item['pitch'])
+                c = edge_tts.Communicate(item['text'], item['voice'], rate=item['rate'], pitch=item['pitch'], volume=item.get('volume', '+0%'))
                 await c.save(out + '.part')
-                os.replace(out + '.part', out); stats['ok'] += 1
+                os.replace(out + '.part', out); stats['ok'] += 1; MANIFEST[mk] = sig
                 return
             except Exception as e:  # network hiccup / rate limit: wait and retry
                 err = e; await asyncio.sleep(2 + attempt * 3)
@@ -49,6 +59,7 @@ async def main():
             await asyncio.gather(*tasks[i:i + 40])
             done = min(i + 40, len(tasks)); print(f'  pass {rnd + 1}: {done}/{len(tasks)} lines  ({int(time.time() - t0)} s)', flush=True)
         if not stats['fail']: break
+    json.dump(MANIFEST, open(MANIFEST_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
     # tiny file the game checks to know a voice pack is present: a copy of any finished line
     probe = os.path.join(VOICES, 'probe.mp3')
     if not os.path.exists(probe):

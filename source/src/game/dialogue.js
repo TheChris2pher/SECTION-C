@@ -77,7 +77,7 @@ export const Dialogue = {
     Cam.cine = { ...sh, cut: true, t: 0 };
     G.dofTarget = a; this.cinema(true);
   },
-  cinema(on) { if (this.cinemaOn !== on) { this.cinemaOn = on; G.events.emit('letterbox', on); } if (!on) { G.dofTarget = null; this.sideSign = null; this.shotN = 0; this.lastSpk = null; this.pair = null; } },
+  cinema(on) { if (this.cinemaOn !== on) { this.cinemaOn = on; if (!G.cutscene) G.cinematic = on; G.events.emit('letterbox', on || !!G.cutscene); } if (!on) { G.dofTarget = null; this.sideSign = null; this.shotN = 0; this.lastSpk = null; this.pair = null; } },
   // speaker and listener turn to face each other; small gestures on greetings / strong lines
   face(dt) {
     if (!this.pair || !this.pair[1]) return;

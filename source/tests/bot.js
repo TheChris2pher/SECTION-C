@@ -11,6 +11,7 @@ window.BOT = (() => {
   function stepOf(h) { const M = G.missions; const s = M.active?.steps[M.stepIdx]; if (s && s.t === 'split') { const b = M.h.branches?.find(b => b.role === G.localId); if (!b || !b.h) return null; return { ...b.steps[b.i], role: G.localId }; } return s; }
   function tick() {
     const M = G.missions; if (!M.active) return 'idle';
+    if (G.Cutscene?.cur) { G.Cutscene.skip(); return 'cut'; }
     if (D.Dialogue.cur || G.dialogueActive) { D.Dialogue.skip(); return 'dlg'; }
     const s = stepOf(M.h), h = handlerFor(M.h); const a = me();
     if (a.downT > 0) { G.Combat.revive(a); }

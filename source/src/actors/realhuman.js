@@ -437,9 +437,10 @@ export class RealHuman {
     }
     if (extra.hands && !hf) { this.setPose('LeftArm', -0.2, 0, -2.6); this.setPose('RightArm', -0.2, 0, 2.6); this.setPose('LeftForeArm', 0, -0.6, 0); this.setPose('RightForeArm', 0, 0.6, 0); }
     if (extra.landK && !hf) this.model.position.y -= extra.landK * 0.1;
+    if (extra.pose) for (const [n, x, y, z, w = 1] of extra.pose) this.rot(n, x * w, y * w, z * w); // additive acting poses (cutscenes)
     if (hf && extra.ground) this.footIK(extra.ground);
     // keep the cup in the right hand
-    this.cup.visible = state === 'drink';
+    this.cup.visible = state === 'drink' || extra.gesture === 'drink';
     if (this.cup.visible) { const h = this.bones.RightHand; h.updateWorldMatrix(true, false); this.root.updateWorldMatrix(true, false); const p = new THREE.Vector3(); h.getWorldPosition(p); this.root.worldToLocal(p); this.cup.position.copy(p); }
   }
   armsForward(steer) { this.setPose('LeftArm', 1.2, 0.2, -0.3 + steer * 0.2); this.setPose('RightArm', 1.2, -0.2, 0.3 + steer * 0.2); this.setPose('LeftForeArm', 0, -0.7, 0); this.setPose('RightForeArm', 0, 0.7, 0); }

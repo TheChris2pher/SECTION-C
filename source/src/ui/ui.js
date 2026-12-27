@@ -65,7 +65,14 @@ export const UI = {
       cs.addEventListener('click', () => Dialogue.advance());
       G.events.on('dialogue', (line) => { cs.innerHTML = line ? `<span><b style="color:${line.color}">${esc(line.name)}:</b>${esc(line.text)}</span>` : ''; }); document.head.appendChild(st);
       G.events.on('letterbox', (on) => { t.style.height = b.style.height = on ? '11vh' : '0'; document.body.classList.toggle('cinema', !!on); }); }
-    G.events.on('missionStart', (m) => this.toast(`Chapter ${m.ch} — ${m.title}`, true));
+    // cutscene skip button + GTA-style mission title card
+    { const st = document.createElement('style'); st.textContent = '#cskip { position: fixed; right: 2.2vw; top: calc(11vh + 1.2vh); z-index: 4; background: rgba(0,0,0,.55); color: #eee; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; font: 600 13px system-ui, sans-serif; letter-spacing: .08em; padding: 7px 14px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .4s; } body.cutscene #cskip { opacity: .85; pointer-events: auto; } #cskip:hover { opacity: 1; } #mtitle { position: fixed; left: 0; right: 0; top: 38vh; z-index: 4; text-align: center; pointer-events: none; opacity: 0; transition: opacity .8s; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,.8); } #mtitle .s { font: 700 clamp(11px, 1.6vh, 16px) system-ui, sans-serif; letter-spacing: .45em; color: #e8c170; } #mtitle .t { font: 400 clamp(34px, 7vh, 76px)/1.1 Georgia, \'Times New Roman\', serif; letter-spacing: .06em; margin-top: .25em; } #mtitle .l { width: 0; height: 2px; background: #e8c170; margin: .5em auto 0; transition: width 1.2s ease; } #mtitle.on .l { width: min(380px, 40vw); }';
+      document.head.appendChild(st);
+      const sk = document.createElement('button'); sk.id = 'cskip'; sk.textContent = 'SKIP ▶▶'; sk.title = 'Skip cutscene (Enter)'; document.body.appendChild(sk);
+      sk.addEventListener('click', (e) => { e.stopPropagation(); G.Cutscene?.requestSkip(); });
+      G.events.on('cutscene', (on) => document.body.classList.toggle('cutscene', !!on));
+      const mt = document.createElement('div'); mt.id = 'mtitle'; document.body.appendChild(mt); let mtT = 0;
+      G.events.on('missionTitle', ({ title, sub }) => { mt.innerHTML = `<div class="s">${esc(sub || '')}</div><div class="t">${esc(title)}</div><div class="l"></div>`; mt.style.opacity = 1; requestAnimationFrame(() => mt.classList.add('on')); clearTimeout(mtT); mtT = setTimeout(() => { mt.style.opacity = 0; mt.classList.remove('on'); }, 3800); if (G.isHost) G.net?.broadcast?.({ t: 'mtitle', title, sub }); }); }
     G.events.on('missionComplete', (m, r) => { this.toast(`✔ ${m.title} — +${r.xp} XP, +Rs ${r.money}`, true); if (G.campaign.ending && (m.id === MAIN[MAIN.length - 1].id)) setTimeout(() => this.open('ending'), 2500); });
     G.events.on('missionFail', (t) => this.toast('✖ ' + t + ' Retrying…', true));
     G.events.on('flash', () => { const f = $('#flash'); f.style.opacity = 0.8; setTimeout(() => f.style.opacity = 0, 120); });

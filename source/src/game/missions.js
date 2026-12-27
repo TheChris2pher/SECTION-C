@@ -10,6 +10,7 @@ import { G, local } from '../core/ctx.js';
 import { POI } from '../world/world.js';
 import { Interact } from './interaction.js';
 import { Dialogue } from './dialogue.js';
+import { Cutscene } from './cutscene.js';
 import { CHAR, levelFromXp } from '../actors/characters.js';
 import { Vehicle } from '../vehicles/vehicles.js';
 import { Audio } from '../core/audio.js';
@@ -54,7 +55,12 @@ function clearJob(role) { const a = G.actors[role]; if (a && a.task) a.task = nu
 // ---------------------------------------------------------------------------
 const H = {}; // handlers: (step, ctx) -> { update(dt)->'done'|'fail'|null, cleanup(), text, progress, markers }
 
-H.scene = (s) => { let fin = false; Dialogue.play(s.lines, () => fin = true, { cine: true }); return { text: 'Conversation', update: () => fin ? 'done' : null, cleanup() { if (!fin && Dialogue.cur) Dialogue.end(); } }; };
+H.scene = (s) => {
+  let fin = false; const M = G.missions, m = M.active, first = M.stepIdx === 0 && !M.titled;
+  if (first) M.titled = true;
+  let at = null; try { at = point(s.at || m.start, false); } catch (e) {}
+  Cutscene.play({ lines: s.lines, intro: first, at: first ? at : null, title: m.title, sub: m.side ? 'SIDE JOB' : `CHAPTER ${m.ch}`, seed: (m.id.charCodeAt(m.id.length - 1) % 7) * 0.9, done: () => fin = true });
+  return { text: 'Cutscene', update: () => fin ? 'done' : null, cleanup() { if (!fin) { if (Cutscene.cur) Cutscene.finish(true); if (Dialogue.cur) Dialogue.end(); } } }; };
 // radio / phone lines: never block the game (used for far-away teammates in split jobs)
 H.radio = (s) => { let i = 0, t = 0.2; return { text: s.text || '', update(dt) { t -= dt; if (t <= 0) { if (i >= s.lines.length) return 'done'; const [who, txt] = s.lines[i++]; G.events.emit('bark', who, txt); G.net?.broadcast({ t: 'bark', who, text: txt }); t = Math.min(4.5, 1.2 + txt.length * 0.05); } } }; };
 
@@ -493,7 +499,8 @@ export class MissionSystem {
     this.fails = 0;
     if (m.give) for (const [w, n] of Object.entries(m.give)) { Combat.give(w, n); G.net?.broadcast({ t: 'giveW', w, n }); }
     try { m.pre && m.pre(this.c); } catch (e) { console.error(e); }
-    G.events.emit('missionStart', m); G.net?.broadcast({ t: 'mstart', id }); Audio.success();
+    this.titled = false; G.events.emit('missionStart', m); G.net?.broadcast({ t: 'mstart', id }); Audio.success();
+    if (m.steps[0]?.t !== 'scene') { this.titled = true; G.events.emit('missionTitle', { title: m.title, sub: m.side ? 'SIDE JOB' : `CHAPTER ${m.ch}` }); }
     this.runStep();
   }
   runStep() {
@@ -507,7 +514,19 @@ export class MissionSystem {
     if (s.wantedOnStart) Combat.setWanted(s.wantedOnStart);
     try { this.h = H[s.t](s, this.ctx); } catch (e) { console.error('[mission step]', s, e); this.stepIdx++; return this.runStep(); }
   }
+  // GTA-style: walking (or pulling up slowly) into the next story mission's spot starts it.
+  autoStart() {
+    const m = this.nextMain(), me = local(); if (!m || !me || G.inMenu || G.uiBlocking || Cutscene.on) return;
+    let p; try { p = point(m.start, false); } catch (e) { return; }
+    const d = Math.hypot(me.pos.x - p.x, me.pos.z - p.z), v = me.vehicle;
+    if (this.autoBlock === m.id) { if (d > 25) this.autoBlock = null; return; }
+    if (d < 4.5 && (!v || Math.abs(v.speed) < 4) || (v && d < 8 && Math.abs(v.speed) < 2.5)) {
+      if (v) G.vehicleExit?.(me);
+      this.start(m.id);
+    }
+  }
   update(dt) {
+    if (G.isHost && !this.active) this.autoStart();
     if (!G.isHost || !this.active || !this.h) return;
     if (this.failT > 0) { this.failT -= dt; if (this.failT <= 0) this.runStep(); return; }
     let r = null; try { r = this.h.update(dt); } catch (e) { console.error('[mission update]', e); r = 'done'; }
@@ -568,7 +587,7 @@ export class MissionSystem {
     G.net?.broadcast({ t: 'mjump', campaign: c, x: p.x, z: p.z, title: m.title });
     G.events.emit('toast', `★ Mission select: ${m.title}`); saveAll(); this.refreshStarts();
   }
-  abandon() { if (!this.active) return; this.h?.cleanup?.(); Dialogue.reset(); this.active = null; this.h = null; this.ctx = {}; G.sky.lockWeather = false; Combat.setWanted(0); Combat.wantedLock = null; for (const a of Object.values(G.actors)) if (a.control === 'ai') a.task = null; G.events.emit('toast', 'Mission abandoned'); G.net?.broadcast({ t: 'mabandon' }); this.refreshStarts(); }
+  abandon() { if (!this.active) return; if (!this.active.side) this.autoBlock = this.active.id; if (Cutscene.cur) Cutscene.finish(true); this.h?.cleanup?.(); Dialogue.reset(); this.active = null; this.h = null; this.ctx = {}; G.sky.lockWeather = false; Combat.setWanted(0); Combat.wantedLock = null; for (const a of Object.values(G.actors)) if (a.control === 'ai') a.task = null; G.events.emit('toast', 'Mission abandoned'); G.net?.broadcast({ t: 'mabandon' }); this.refreshStarts(); }
   applyChoice(s, idx) { const o = s.opts[idx]; if (o?.set) Object.assign(this.c.flags, o.set); this.c.choices[s.q] = idx; }
   openUI(actor, kind, s, cb) {
     if (!actor) return cb(true);
@@ -583,3 +602,4 @@ export class MissionSystem {
     return { title: this.active.title, ch: this.active.ch, text: h.text || '', progress: h.progress ?? null, timer: h.timer ?? null, markers: live.map(p => ({ x: p.x, z: p.z })), step: this.stepIdx + 1, steps: this.active.steps.length, split: h.roleView ? h.roleView() : null, kind: this.active.kind || null };
   }
 }
+G.missionPoint = (k, i) => point(k, i);

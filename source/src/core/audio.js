@@ -25,7 +25,7 @@ function probePack() { if (pack !== null || probePack.busy) return; probePack.bu
 probePack();
 function playPack(text, bark, vol, charId, opts) {
   if (pack !== true) return false;
-  const lang = G.settings.lang === 'ne' ? 'ne' : 'en', a = new window.Audio(`voices/${lang}/${voiceKey(text)}.mp3`);
+  const lang = G.settings.lang === 'ne' ? 'ne' : 'en', a = new window.Audio(`voices/${lang}/${voiceKey(text)}.mp3?v=2`);
   a.volume = Math.max(0, Math.min(1, vol));
   if (bark) { if (barkAudio && !barkAudio.paused && !barkAudio.ended) return true; barkAudio = a; }
   else { try { lineAudio?.pause(); } catch {} lineAudio = a; }

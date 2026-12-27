@@ -64,7 +64,7 @@ export class Actor {
     if (this.downT > 0 && !this.vehicle) { this.state = 'down'; this.speed = 0; }
     this.landK = Math.max(0, this.landK - dt * 4);
     const fid = (this.control === 'ai' && this.state === 'idle' && !this.task) ? this.def.idle : null;
-    this.model.animate(dt, this.interacting > 0 ? 'interact' : this.state, this.vehicle ? 0 : this.speed, { gesture: (this.gestureT = Math.max(0, (this.gestureT || 0) - dt)) > 0 ? this.gesture : null, ground: !this.vehicle && G.actors?.[G.localId] && G.actors[G.localId].pos.distanceToSquared(this.pos) < 2000 ? G.world.height : null, steer: this.vehicle?.steer, landK: this.landK, fidget: fid, talk: this.talking, photo: this.photo, headPitch: this.headPitch, aim: (this.aimK || 0) > 0.25 && !this.vehicle && !(this.downT > 0), gun: this.weapon, firing: (this.shootT || 0) > 0, reload: this === G.actors[G.localId] && Combat.reloading === this.weapon && this.reloadT > 0, melee: this.slapT > 0 && /fists|lathi/.test(this.weapon || 'fists') ? 1 : 0, meleeAlt: (this.meleeN || 0) % 2, revive: this.reviving, aimPitch: this === G.actors[G.localId] ? -Cam.pitch * 0.9 + 0.05 : (this.aimPitch || 0), slap: this.slapT > 0 ? 1 - this.slapT / 0.45 : 0, hit: this.hitT > 0 ? 1 - this.hitT / 0.5 : 0 });
+    this.model.animate(dt, this.interacting > 0 ? 'interact' : this.state, this.vehicle ? 0 : this.speed, { pose: this.pose, gesture: (this.gestureT = Math.max(0, (this.gestureT || 0) - dt)) > 0 ? this.gesture : null, ground: !this.vehicle && G.actors?.[G.localId] && G.actors[G.localId].pos.distanceToSquared(this.pos) < 2000 ? G.world.height : null, steer: this.vehicle?.steer, landK: this.landK, fidget: fid, talk: this.talking, photo: this.photo, headPitch: this.headPitch, aim: (this.aimK || 0) > 0.25 && !this.vehicle && !(this.downT > 0), gun: this.weapon, firing: (this.shootT || 0) > 0, reload: this === G.actors[G.localId] && Combat.reloading === this.weapon && this.reloadT > 0, melee: this.slapT > 0 && /fists|lathi/.test(this.weapon || 'fists') ? 1 : 0, meleeAlt: (this.meleeN || 0) % 2, revive: this.reviving, aimPitch: this === G.actors[G.localId] ? -Cam.pitch * 0.9 + 0.05 : (this.aimPitch || 0), slap: this.slapT > 0 ? 1 - this.slapT / 0.45 : 0, hit: this.hitT > 0 ? 1 - this.hitT / 0.5 : 0 });
     this.shootT = Math.max(0, (this.shootT || 0) - dt); this.slapT = Math.max(0, (this.slapT || 0) - dt); this.hitT = Math.max(0, (this.hitT || 0) - dt);
     this.interacting = Math.max(0, this.interacting - dt);
     this.tag.visible = !G.cinematic && this !== G.actors[G.localId] && G.camera.position.distanceTo(this.pos) > 5;
@@ -86,7 +86,8 @@ export const Cam = {
     this.pitch = clamp(this.pitch, -1.2, 1.25);
     if (this.cine) { // dialogue / cinematic framing: hard cut at the start of a shot, then a slow dolly
       const c = this.cine;
-      if (c.cut) { c.cut = false; c.t = 0; cam.position.copy(c.pos); this.look.copy(c.look); }
+      if (c.exact) { cam.position.copy(c.pos); this.look.copy(c.look); }
+      else if (c.cut) { c.cut = false; c.t = 0; cam.position.copy(c.pos); this.look.copy(c.look); }
       else if (c.drift) { c.t += dt; cam.position.copy(c.pos).addScaledVector(c.drift, Math.min(c.t, 8)); this.look.lerp(c.look, Math.min(1, dt * 4)); }
       else { cam.position.lerp(c.pos, Math.min(1, dt * 3)); this.look.lerp(c.look, Math.min(1, dt * 4)); }
       if (c.fov && Math.abs(cam.fov - c.fov) > 0.05) { cam.fov = c.fov; cam.updateProjectionMatrix(); }

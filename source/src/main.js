@@ -16,6 +16,7 @@ import { CHARACTERS, CHAR } from './actors/characters.js';
 import { Vehicle, Traffic, VTYPES } from './vehicles/vehicles.js';
 import { Interact } from './game/interaction.js';
 import { Dialogue } from './game/dialogue.js';
+import { Cutscene } from './game/cutscene.js';
 import { MissionSystem, point } from './game/missions.js';
 import { Route } from './game/route.js';
 import { Realism } from './world/realism.js';
@@ -50,7 +51,7 @@ async function boot() {
   UI.loading('Building the city of Mahanagar…', 0.2); await frame();
   G.world = new World(1337).build(G.scene);
   UI.loading('Lighting the valley…', 0.6); await frame();
-  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; G.Dialogue = Dialogue; Banter.init();
+  G.sky = new SkySystem(G.scene); Route.init(G.scene); Combat.init(G.scene); G.combat = Combat; G.Dialogue = Dialogue; G.Cutscene = Cutscene; Banter.init();
   UI.loading('Loading real-sky lighting and 3D people…', 0.7); await frame(); await Promise.all([loadHumanAssets(), loadModels()]); Realism.init(r, G.scene); G.Realism = Realism; G.sky.sun.shadow.mapSize.set(G.settings.shadowSize, G.settings.shadowSize);
   G.campaign = newCampaign(); G.campaign.time = 17 * 60 + 30; // menu backdrop at golden hour
   UI.loading('Starting traffic and people…', 0.8); await frame();
@@ -320,7 +321,7 @@ function setupNetHandlers() {
     n.on('buyMed', (d, p) => { const a = G.actors[p.char]; if (a) a.hp = 100; });
     n.on('slap', (d, p) => G.doSlap(p.char));
     n.on('slapfx', (d) => G.slapFx(d.from, d.to));
-    n.on('dlgSkip', () => Dialogue.skip());
+    n.on('dlgSkip', () => Cutscene.cur ? Cutscene.skip() : Dialogue.skip());
     n.on('uiResult', (d, p) => G.missions.remoteUIResult(p.char, d.ok, d.idx));
     n.on('callVeh', (d, p) => { if (d.sig || VTYPES[d.type]) G.spawnOwnedVehicle(d.type, p.char, !!d.sig, d.c, d.slot); });
     n.on('lateJoin', () => {});
@@ -340,6 +341,7 @@ function setupNetHandlers() {
     n.on('enemySay', (d) => G.events.emit('enemySay', d.name, d.text));
     n.on('dlg', (d) => { if (d.line) Dialogue.show(d.line); else { G.dialogueActive = false; Cam.cine = null; G.events.emit('dialogue', null); } });
     n.on('toast', (d) => UI.toast(d.text));
+    n.on('mtitle', (d) => { if (!G.isHost) G.events.emit('missionTitle', d); });
     n.on('mstart', (d) => { const m = (G.missions && [...(G.missions.available?.() || [])].find(x => x.id === d.id)); G.events.emit('missionStart', m || { title: 'Mission', ch: '' }); });
     n.on('mdone', (d) => { if (d.unlock) for (const w of [].concat(d.unlock)) Combat.give(w); Object.assign(G.campaign, d.campaign); G.events.emit('missionComplete', { title: 'Mission complete', id: d.id }, { xp: d.xp, money: d.money }); saveAll(); });
     n.on('reward', (d) => { G.missions.applyReward(d.r); saveAll(); });
@@ -418,9 +420,11 @@ function update(dt) {
   const me = local();
   if (sim) {
     // local player
-    if (!G.allAI) Player.update(dt, me);
+    const inCut = Cutscene.cur;
+    if (!G.allAI && !inCut) Player.update(dt, me);
     for (const a of Object.values(G.actors)) {
-      if (a === me && !G.allAI) continue; // G.allAI: AI plays every character (trailer hook)
+      if (inCut && inCut.cast.includes(a)) continue; // the director moves the cast
+      if (a === me && !G.allAI) { if (inCut) a.move(dt, 0, 0); continue; } // G.allAI: AI plays every character (trailer hook)
       if (a.control === 'ai' && G.isHost) AI.update(dt, a);
       else if (a.control === 'remote' && a.netT) interpActor(a, dt);
     }
@@ -431,7 +435,7 @@ function update(dt) {
       v.sync(); v.setLights(G.sky.dayFactor() < 0.5); v.model.g.visible = v.pos.distanceTo(me.pos) < G.settings.viewDist * 0.7;
     }
     for (const v of G.missionVehicles || []) { if (G.isHost) v.physics(dt); v.sync(); }
-    if (G.isHost) { Dialogue.update(dt); G.missions.update(dt); }
+    if (G.isHost) { Cutscene.update(dt); Dialogue.update(dt); G.missions.update(dt); }
     if (!G.isHost) for (const n of G.npcs.named.values()) if (n.netT) { const k = Math.min(1, dt * 8); n.pos.x = lerp(n.pos.x, n.netT.x, k); n.pos.z = lerp(n.pos.z, n.netT.z, k); n.pos.y = G.world.height(n.pos.x, n.pos.z); n.yaw = n.netT.yaw; n.state = n.netT.st; n.speed = n.netT.sp; }
     G.world.outer?.update(Object.values(G.actors).map(a => a.pos));
     G.traffic.update(dt, me.pos); G.npcs.update(dt, me.pos);
