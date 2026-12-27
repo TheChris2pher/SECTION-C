@@ -164,7 +164,9 @@ export class World {
     this.doors = []; this.interiors = []; this.lamps = []; this.reserved = [];
     this.roads = []; this.nodes = []; this.edges = []; this.collectibles = []; this.photoSpots = []; this.parking = [];
     this.group = new THREE.Group();
-    this.height = surfaceHeight;
+    // moving platforms (a ship's deck) override the ground under them
+    this.platforms = [];
+    this.height = (x, z) => { if (this.platforms.length) for (const p of this.platforms) { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.yaw), s = Math.sin(p.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lx) < p.hw && Math.abs(lz) < p.hl) return p.y; } return surfaceHeight(x, z); };
     // nearest open ground (not inside a building, wall or booth) to stand someone on
     this.freeSpot = (x, z, pad = 0.7) => {
       const blocked = (px, pz) => { for (const c of this.query(px, pz, pad + 0.5)) if (c.h > 0.6 && px > c.x0 - pad && px < c.x1 + pad && pz > c.z0 - pad && pz < c.z1 + pad) return true; return false; };

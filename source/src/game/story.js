@@ -891,6 +891,11 @@ export const SIDE = [
     ESC(3),
     S('A|Who was he?', 'K|Nobody. That was the point of him.'),
   ], { side: true, money: 7000 }),
+  m('sea1', 4, 'Lake Pirates', 'harbour', 'A smugglers\' ship crosses Tal Nagar Lake every night with Kunwar\'s cargo.', [
+    T(nBoatman, 'harbour', ['boatman|Every night that big ship goes round the lake. Kunwar\'s cargo, Kunwar\'s guns.', 'K|Who sails it?', 'boatman|A captain who sinks fishing boats for fun. Take my speedboat. Come up on the side, they never watch the side.', 'N|I drive. Nobody argue.']),
+    { t: 'ship', n: 6, faction: 'seth', boss: 'Captain Thakuri', money: 6000, time: 320 },
+    S('boatman|You came back! And the ship?', 'K|Drifting. Empty. Like the captain\'s promises.', 'U|We should name the speedboat.', 'N|Jalpari Two.', 'A|No.'),
+  ], { side: true, money: 2500 }),
   m('x08', 8, 'Night Flight', 'airport', 'Fly a sick child to the city hospital at night — under the radar.', [
     Sx({ time: 23 * 60 }, 'pilot|The road is blocked by the army. The child won\'t last the drive.', 'K|Then we go over them. Low and fast.'),
     { t: 'fly', rings: [[4400, 200, 25], [3600, 300, 60], [2600, 200, 70], [1600, 0, 70], [800, -100, 60]], land: false, time: 200, text: 'Fly low under the radar through the rings' },

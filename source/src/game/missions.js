@@ -13,6 +13,7 @@ import { Dialogue } from './dialogue.js';
 import { Cutscene } from './cutscene.js';
 import { CHAR, levelFromXp } from '../actors/characters.js';
 import { Vehicle } from '../vehicles/vehicles.js';
+import { buildShip } from '../vehicles/boats.js';
 import { Audio } from '../core/audio.js';
 import { saveAll } from '../core/save.js';
 import { Combat } from './combat.js';
@@ -257,6 +258,43 @@ H.fly = (s, ctx) => {
       return 'done';
     },
     cleanup() { for (const m of meshes) G.scene.remove(m); },
+  };
+};
+// lake job: take a speedboat, run down the smugglers' ship, board it, clear the deck, sail back
+H.ship = (s, ctx) => {
+  const sh = buildShip(); G.scene.add(sh.g);
+  const C = { x: -3000, z: 0 }, RX = 330, RZ = 900; let ang = Math.random() * 6.28, phase = 0, plat = null, crew = [], boat = null, T = s.time || 300;
+  const shipPos = () => ({ x: C.x + Math.cos(ang) * RX, z: C.z + Math.sin(ang) * RZ });
+  const place = () => { const p = shipPos(), p2 = { x: C.x + Math.cos(ang + 0.01) * RX, z: C.z + Math.sin(ang + 0.01) * RZ }; sh.g.position.set(p.x, 0, p.z); sh.g.rotation.y = Math.atan2(p2.x - p.x, p2.z - p.z); };
+  place();
+  const toWorld = (lx, lz) => { const y = sh.g.rotation.y, c = Math.cos(y), si = Math.sin(y); return { x: sh.g.position.x + lx * c + lz * si, z: sh.g.position.z - lx * si + lz * c }; };
+  return {
+    get text() { return ['Take a speedboat at Tal Nagar Harbour', `Run down the smugglers' ship — ${Math.ceil(T)} s`, `Clear the deck — ${crew.filter(e => !e.dead).length} left`, 'Back in the boat — return to the harbour'][phase]; },
+    get markers() { const hb = G.missionPoint('harbour', false); return [phase === 0 ? (G.vehicles.find(v => v.id === 'boat_1')?.pos || hb) : phase === 3 ? hb : sh.g.position]; },
+    get timer() { return phase === 1 ? T : null; },
+    update(dt) {
+      const me = local(); if (!me) return null;
+      if (phase <= 1) { ang += dt * (s.speed || 8) / ((RX + RZ) / 2); place(); }
+      if (phase === 0) { if (me.vehicle?.def.kind === 'boat') { phase = 1; boat = me.vehicle; G.events.emit('toast', 'Catch the ship — come alongside to board her.', true); } return null; }
+      if (phase === 1) {
+        T -= dt; if (T <= 0) { this.failText = 'The ship reached the far shore.'; return 'fail'; }
+        if (!me.vehicle || me.vehicle.def.kind !== 'boat') return null;
+        const d = Math.hypot(me.pos.x - sh.g.position.x, me.pos.z - sh.g.position.z);
+        if (d < 20) {   // board: the crew climbs up, the ship cuts its engines
+          phase = 2; boat = me.vehicle; const side = toWorld(7, 0); boat.pos.set(side.x, 0.05, side.z); boat.speed = 0; boat.yaw = sh.g.rotation.y;
+          plat = { x: sh.g.position.x, z: sh.g.position.z, yaw: sh.g.rotation.y, hw: sh.halfW, hl: sh.halfL, y: sh.deckY }; G.world.platforms.push(plat);
+          const aboard = Object.values(G.actors).filter(a => a.vehicle === boat);
+          aboard.forEach((a, i) => { G.vehicleExit(a, true); const p = toWorld(2.5 - i * 1.2, 6 - i); a.place(p.x, p.z, sh.g.rotation.y); a.pos.y = sh.deckY; });
+          for (let i = 0; i < (s.n || 6); i++) { const p = toWorld((i % 2 ? 2 : -2), -9 + i * 3.2); crew.push(Combat.spawn({ faction: s.faction || 'seth', x: p.x, z: p.z, y: sh.deckY, tag: ctx.tag, weapon: i % 3 ? 'smg' : 'shotgun', name: i === 0 ? (s.boss || 'Captain') : null, boss: i === 0 })); }
+          G.events.emit('toast', 'Boarded! Clear the deck.', true);
+        }
+        return null;
+      }
+      if (phase === 2) { if (crew.every(e => e.dead)) { phase = 3; G.profile.money += s.money || 0; if (s.money) G.events.emit('toast', `Cargo taken: +Rs ${s.money}`, true); } return null; }
+      if (phase === 3) { const hb = G.missionPoint('harbour', false); return Math.hypot(me.pos.x - hb.x, me.pos.z - hb.z) < 60 ? 'done' : null; }
+      return null;
+    },
+    cleanup() { G.scene.remove(sh.g); if (plat) { const k = G.world.platforms.indexOf(plat); if (k >= 0) G.world.platforms.splice(k, 1); } },
   };
 };
 H.drive = (s, ctx = {}) => {

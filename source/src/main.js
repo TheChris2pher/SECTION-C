@@ -120,7 +120,8 @@ export function startSession({ campaign, slot, assignments, names = {} }) {
 
 function spawnVehicles() {
   // each protagonist's own vehicle, parked at their home
-  G.vehicles.push(new Vehicle('plane', 3770, 200, Math.PI / 2, { id: 'airport_plane', color: '#1d4f8a' })); // anyone can fly it from the airport runway
+  G.vehicles.push(new Vehicle('plane', 3770, 200, Math.PI / 2, { id: 'airport_plane', color: '#1d4f8a' }));
+  G.vehicles.push(new Vehicle('speedboat', -2612, 226, -Math.PI / 2, { id: 'boat_1', color: '#c82a2a' }), new Vehicle('speedboat', -2612, 276, -Math.PI / 2, { id: 'boat_2', color: '#1d4f8a' })); // anyone can fly it from the airport runway
   for (const c of CHARACTERS) { const h = POI[c.home], sp = roadSpotNear(h.entrance); G.vehicles.push(new Vehicle(c.vehicle.type, sp.x, sp.z, sp.yaw, { id: 'sig_' + c.id, owner: c.id, color: c.vehicle.color })); }
   // bought vehicles at the local player's home
   const homeP = POI[CHAR[G.localId].home];
